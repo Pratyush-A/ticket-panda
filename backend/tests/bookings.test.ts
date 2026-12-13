@@ -124,8 +124,6 @@ describe('bookings', () => {
         [4, 480_000],
         [5, 630_000],
         [6, 600_000],
-        [7, 750_000],
-        [9, 930_000],
       ])('charges Corner A for %i tickets a total of %i paise', async (tickets, total) => {
         const e = await corners();
         const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets });
@@ -141,13 +139,36 @@ describe('bookings', () => {
         expect(b.body.booking.totalPaise).toBe(240_000);
       });
 
-      it('charges the cheapest way to split a big booking into groups and single tickets', async () => {
-        // 1 ticket 300, 2 for 570, 3 for 850, 4 for 1,150 (in rupees). Ten tickets: 3 + 3 + 2 + 2.
+      it('charges the cheapest way to make up a booking from groups and single tickets', async () => {
+        // 1 ticket 300, 2 for 570, 3 for 850, 4 for 1,140 (in rupees). Four tickets: 2 + 2 = 1,140, and so on.
         const e = await createEvent({
           sections: [sectionBody({ pricePaise: 30_000, groupPrices: [{ tickets: 2, totalPaise: 57_000 }, { tickets: 3, totalPaise: 85_000 }, { tickets: 4, totalPaise: 114_000 }] })],
         });
-        const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets: 10 });
-        expect(res.body.booking.totalPaise).toBe(284_000);
+        const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets: 4 });
+        expect(res.body.booking.totalPaise).toBe(114_000);
+      });
+
+      it('shows the most tickets one booking can hold: the largest group size, or no limit without group prices', async () => {
+        const e = await corners();
+        expect(e.sections[0]).toMatchObject({ maxPerBooking: 6 });
+        expect(e.sections[1]).toMatchObject({ maxPerBooking: 3 });
+        expect((await simple()).sections[0]).toMatchObject({ maxPerBooking: null });
+      });
+
+      it('allows exactly the largest group size in one booking', async () => {
+        const e = await corners();
+        expect((await book(e.id, { sectionId: e.sections[1]!.id, tickets: 3 })).status).toBe(201);
+      });
+
+      it('refuses more tickets than the largest group size in one booking, takes no seats, and says to book again', async () => {
+        const e = await corners();
+        const sectionId = e.sections[1]!.id;
+        const before = await seatsOf(sectionId);
+        const res = await book(e.id, { sectionId, tickets: 4 });
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('You can book at most 3 tickets of Corner B at a time. Please make a second booking for more tickets.');
+        expect(await seatsOf(sectionId)).toBe(before);
+        expect((await t.db.query('SELECT count(*)::int AS n FROM bookings')).rows[0].n).toBe(0);
       });
 
       it('charges a section with no group prices the single-ticket price for any group size', async () => {

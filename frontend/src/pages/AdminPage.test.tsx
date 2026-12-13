@@ -45,6 +45,7 @@ describe('admin page', () => {
       const dialog = await openAdd();
       expect(within(dialog).queryByLabelText(/event code/i)).not.toBeInTheDocument();
       expect(within(dialog).getByText(/code is made for you/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/largest group size is also the most tickets one booking can hold/i)).toBeInTheDocument();
     });
 
     it('sends the venue, every section and its group prices, with rupees as paise and local time as a timestamp', async () => {

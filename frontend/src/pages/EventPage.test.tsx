@@ -69,7 +69,7 @@ describe('event page', () => {
     expect(screen.getByRole('button', { name: 'Book 4 tickets · ₹4,800' })).toBeInTheDocument();
   });
 
-  it('prices each corner on its own terms and keeps the ticket count inside the seats left', async () => {
+  it('prices each corner on its own terms and stops at the largest group size, asking for a second booking after that', async () => {
     mockFetch({ ...me, ...list(corners()) });
     renderApp('/events/7', asha);
     await userEvent.click(await screen.findByRole('radio', { name: /Corner B/ }));
@@ -78,8 +78,23 @@ describe('event page', () => {
     await userEvent.click(more);
     expect(screen.getByRole('button', { name: 'Book 3 tickets · ₹2,400' })).toBeInTheDocument();
     for (let i = 0; i < 6; i++) await userEvent.click(more);
-    expect(screen.getByTestId('ticket-count')).toHaveTextContent('5');
+    expect(screen.getByTestId('ticket-count')).toHaveTextContent('3');
     expect(more).toBeDisabled();
+    expect(screen.getByText('You can book up to 3 tickets at a time. For more tickets, make a second booking.')).toBeInTheDocument();
+  });
+
+  it('switching section brings the count back inside that section limit, and a section without group prices is limited only by its seats', async () => {
+    const event = makeEvent({ id: 7, sections: [makeSection({ id: 21, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ tickets: 6, totalPaise: 600_000 }] }), makeSection({ id: 22, name: 'Lounge', seatsAvailable: 5, pricePaise: 500_000 })] });
+    mockFetch({ ...me, ...list(event) });
+    renderApp('/events/7', asha);
+    const more = await screen.findByRole('button', { name: 'More tickets' });
+    for (let i = 0; i < 9; i++) await userEvent.click(more);
+    expect(screen.getByTestId('ticket-count')).toHaveTextContent('6');
+    await userEvent.click(screen.getByRole('radio', { name: /Lounge/ }));
+    expect(screen.queryByText(/second booking/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('ticket-count')).toHaveTextContent('1');
+    for (let i = 0; i < 9; i++) await userEvent.click(screen.getByRole('button', { name: 'More tickets' }));
+    expect(screen.getByTestId('ticket-count')).toHaveTextContent('5');
   });
 
   it('books the chosen section and shows the section, tickets and total', async () => {

@@ -40,6 +40,7 @@ export const makeSection = (overrides: Partial<import('../api/types').Section> =
   seatsAvailable: 100,
   pricePaise: 50_000,
   groupPrices: [],
+  maxPerBooking: overrides.groupPrices?.length ? Math.max(...overrides.groupPrices.map((g) => g.tickets)) : null,
   ...overrides,
 });
 
