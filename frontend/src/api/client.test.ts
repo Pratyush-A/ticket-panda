@@ -39,7 +39,7 @@ describe('api client', () => {
 
   it('turns a network failure into a plain message, not a raw browser error', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    const error = await createApiClient({ baseUrl: '', getToken: () => null }).request('GET', '/api/events').catch((e) => e);
+    const error = (await createApiClient({ baseUrl: '', getToken: () => null }).request('GET', '/api/events').catch((e) => e)) as ApiError;
     expect(error).toMatchObject({ status: 0 });
     expect(error.message).toMatch(/reach the server/i);
   });
