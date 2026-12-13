@@ -246,7 +246,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
                 error={fields[`sections.${i}.pricePaise`]}
               />
               {s.groups.map((g, j) => (
-                <div key={g.key} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                <div key={g.key} className="grid grid-cols-2 items-start gap-3">
                   <Field
                     label="Tickets in the group"
                     type="number"
@@ -268,7 +268,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
                     error={fields[`sections.${i}.groupPrices.${j}.totalPaise`]}
                     hint={groupHint(s, g)}
                   />
-                  <Button variant="quiet" onClick={() => patchSection(s.key, { groups: s.groups.filter((x) => x.key !== g.key) })}>
+                  <Button variant="quiet" className="col-span-2 -ml-4 justify-self-start" onClick={() => patchSection(s.key, { groups: s.groups.filter((x) => x.key !== g.key) })}>
                     Remove group price
                   </Button>
                 </div>
