@@ -10,6 +10,7 @@ const row = (overrides: Partial<AdminBooking> = {}): AdminBooking => ({
   eventId: 7,
   status: 'confirmed',
   tickets: 2,
+  seats: [],
   pricePaise: 150_000,
   totalPaise: 300_000,
   bookedAt: '2026-12-13T10:30:00.000Z',

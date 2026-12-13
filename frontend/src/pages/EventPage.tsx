@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { bookTickets, searchEvents, thumbnailSrc } from '../api/endpoints';
-import type { Booking, EventItem, Section } from '../api/types';
+import { bookTickets, getSeatMap, searchEvents, thumbnailSrc } from '../api/endpoints';
+import type { Booking, EventItem, SeatMap, Section } from '../api/types';
+import { SeatPicker } from '../components/SeatPicker';
 import { TicketStepper } from '../components/TicketStepper';
 import { categoryLabel, formatPaise, formatReference, formatStart, seatsLabel } from '../lib/format';
 import { Button } from '../ui/Button';
@@ -9,6 +10,9 @@ import { EmptyState } from '../ui/EmptyState';
 import { Icon } from '../ui/Icon';
 import { cheapestTotal } from '../lib/pricing';
 import { Poster } from '../ui/Poster';
+
+// three.js is large, so the 3D hall is only fetched when someone opens it.
+const Hall3D = lazy(() => import('../components/Hall3D'));
 
 export default function EventPage() {
   const id = Number(useParams().id);
@@ -19,6 +23,9 @@ export default function EventPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [booked, setBooked] = useState<Booking | null>(null);
+  const [seatMap, setSeatMap] = useState<SeatMap | null>(null);
+  const [seats, setSeats] = useState<string[]>([]);
+  const [show3d, setShow3d] = useState(false);
 
   // The API lists upcoming events; there is no single-event endpoint, so find this one in the list.
   useEffect(() => {
@@ -26,6 +33,14 @@ export default function EventPage() {
       .then((r) => setEvent(r.events.find((e) => e.id === id) ?? null))
       .catch((e: Error) => setLoadError(e.message));
   }, [id]);
+
+  const isMovie = event?.category === 'movie';
+  useEffect(() => {
+    if (!isMovie) return;
+    getSeatMap(id)
+      .then((r) => setSeatMap(r.seatMap))
+      .catch((e: Error) => setMessage(e.message));
+  }, [id, isMovie]);
 
   if (loadError) return <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-danger">{loadError}</p>;
   if (event === undefined) return <div className="h-96 animate-pulse rounded-2xl bg-raised" aria-busy="true" aria-label="Loading event" />;
@@ -52,6 +67,17 @@ export default function EventPage() {
   const saving = section ? section.pricePaise * count - totalPaise : 0;
   const total = formatPaise(totalPaise);
   const { venue } = event;
+  // A movie is booked seat by seat: one seat for each ticket.
+  const needSeats = isMovie && !soldOut && !started;
+  const seatsReady = !needSeats || seats.length === count;
+
+  function toggleSeat(seat: string) {
+    setSeats((list) => (list.includes(seat) ? list.filter((s) => s !== seat) : list.length < count ? [...list, seat] : list));
+  }
+  function changeTickets(n: number) {
+    setTickets(n);
+    setSeats((list) => list.slice(0, n));
+  }
 
   async function book() {
     if (!event || !section) return;
@@ -59,7 +85,7 @@ export default function EventPage() {
     setMessage('');
     setBooked(null);
     try {
-      const { booking } = await bookTickets(event.id, section.id, count);
+      const { booking } = await bookTickets(event.id, section.id, count, isMovie ? seats : undefined);
       setBooked(booking);
       setEvent({
         ...event,
@@ -67,8 +93,11 @@ export default function EventPage() {
         sections: event.sections.map((x) => (x.id === section.id ? { ...x, seatsAvailable: x.seatsAvailable - booking.tickets } : x)),
       });
       setTickets(1);
+      setSeats([]);
+      if (isMovie) getSeatMap(event.id).then((r) => setSeatMap(r.seatMap)).catch(() => undefined);
     } catch (e) {
       setMessage((e as Error).message);
+      if (isMovie) getSeatMap(event.id).then((r) => { setSeatMap(r.seatMap); setSeats((list) => list.filter((s) => !r.seatMap.taken.includes(s))); }).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -86,6 +115,8 @@ export default function EventPage() {
         <h1 className="text-3xl font-semibold leading-tight tracking-[-0.01em] sm:text-4xl">{event.name}</h1>
         <p className="mt-1 text-lg text-ink-2">
           <span>{categoryLabel(event.category)}</span>
+          {event.screen != null && <span> · </span>}
+          {event.screen != null && <span>Screen {event.screen}</span>}
         </p>
 
         <dl className="mt-5 divide-y divide-line border-y border-line">
@@ -132,7 +163,7 @@ export default function EventPage() {
                 return (
                   <label key={x.id} className={`block rounded-xl p-4 ring-1 ${section?.id === x.id ? 'bg-raised ring-2 ring-ink' : 'ring-line'} ${full ? 'opacity-60' : 'cursor-pointer'}`}>
                     <span className="flex items-start gap-3">
-                      <input type="radio" name="section" className="mt-1.5" checked={section?.id === x.id} disabled={full || started} onChange={() => { setChosen(x.id); setTickets(1); }} />
+                      <input type="radio" name="section" className="mt-1.5" checked={section?.id === x.id} disabled={full || started} onChange={() => { setChosen(x.id); setTickets(1); setSeats([]); }} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-3">
                           <span className="font-semibold">{x.name}</span>
@@ -154,7 +185,7 @@ export default function EventPage() {
           {!soldOut && !started && (
             <div className="mt-5 flex items-center justify-between gap-4">
               <p className="text-[15px] font-medium">Tickets</p>
-              <TicketStepper value={count} max={limit} onChange={setTickets} />
+              <TicketStepper value={count} max={limit} onChange={changeTickets} />
             </div>
           )}
           {capped && !soldOut && !started && section && (
@@ -165,7 +196,21 @@ export default function EventPage() {
               Group price applied, you save {formatPaise(saving)}.
             </p>
           )}
-          <Button onClick={() => void book()} disabled={soldOut || started} busy={busy} busyLabel="Booking…" className="mt-5 w-full">
+          {needSeats && section && seatMap && (
+            <div className="mt-5 border-t border-line pt-5">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-[15px] font-medium">Screen {seatMap.screen}, {section.name}</p>
+                <Button variant="secondary" onClick={() => setShow3d(true)}>
+                  3D view
+                </Button>
+              </div>
+              <SeatPicker layers={seatMap.layers} sectionId={section.id} taken={seatMap.taken} selected={seats} max={count} onToggle={toggleSeat} />
+              <p className="mt-3 text-sm text-ink-2">
+                {seats.length === count ? `Seats ${seats.join(', ')}` : `Choose ${count} seat${count === 1 ? '' : 's'} (${seats.length} chosen)`}
+              </p>
+            </div>
+          )}
+          <Button onClick={() => void book()} disabled={soldOut || started || !seatsReady} busy={busy} busyLabel="Booking…" className="mt-5 w-full">
             {bookLabel}
           </Button>
           {message && (
@@ -182,7 +227,7 @@ export default function EventPage() {
               You're booked.
             </p>
             <p className="mt-1">
-              Reference <span className="font-print font-semibold">{formatReference(booked.id)}</span>, {booked.section.name}, {booked.tickets} ticket{booked.tickets === 1 ? '' : 's'}, {formatPaise(booked.totalPaise)}
+              Reference <span className="font-print font-semibold">{formatReference(booked.id)}</span>, {booked.section.name}, {booked.tickets} ticket{booked.tickets === 1 ? '' : 's'}{booked.seats?.length ? `, seats ${booked.seats.join(', ')}` : ''}, {formatPaise(booked.totalPaise)}
             </p>
             <Link to="/bookings" className="btn-line mt-3">
               View my bookings
@@ -190,6 +235,11 @@ export default function EventPage() {
           </div>
         )}
       </div>
+      {show3d && seatMap && section && (
+        <Suspense fallback={null}>
+          <Hall3D layers={seatMap.layers} sectionId={section.id} taken={seatMap.taken} selected={seats} max={count} onToggle={toggleSeat} onClose={() => setShow3d(false)} title={`${event.name}, screen ${seatMap.screen}`} />
+        </Suspense>
+      )}
     </article>
   );
 }

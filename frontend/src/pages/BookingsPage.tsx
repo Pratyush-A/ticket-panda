@@ -54,7 +54,7 @@ export default function BookingsPage() {
                       <span className={`stamp -rotate-2 text-xs ${cancelled ? 'text-danger' : 'text-pine'}`}>{cancelled ? 'Cancelled' : 'Confirmed'}</span>
                     </div>
                     <p className="mt-1 text-ink-2">{b.event.venue}, {b.event.city}</p>
-                    <p className="text-ink-2">{b.section.name}</p>
+                    <p className="text-ink-2">{b.section.name}{b.seats.length > 0 && `, seats ${b.seats.join(', ')}`}</p>
                     <p className="text-ink-2">{formatStart(b.event.startsAt)}</p>
                   </div>
                   <div className="ticket-notch h-0 border-t border-dashed border-edge [--notch-at:0px]" aria-hidden="true" />

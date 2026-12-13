@@ -66,7 +66,7 @@ export default function AdminBookingsPage() {
                         {b.event.venue}, {b.event.city} · {formatStart(b.event.startsAt)}
                       </p>
                       <p className="text-ink-2">
-                        {b.section.name}, {plural(b.tickets, 'ticket')}
+                        {b.section.name}, {plural(b.tickets, 'ticket')}{b.seats.length > 0 && `, seats ${b.seats.join(', ')}`}
                       </p>
                     </div>
                     <div className="sm:text-right">
