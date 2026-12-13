@@ -329,7 +329,10 @@ export default function Hall3D(props: Props) {
   const videoRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLIFrameElement>(null);
   const trailerId = props.trailerUrl ? youtubeId(props.trailerUrl) : null;
-  const seat = props.selected[0] ?? null;
+  const [pickedSeat, setPickedSeat] = useState<string | null>(null);
+  const sortedSeats = [...props.selected].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0) || Number(a.slice(1)) - Number(b.slice(1)));
+  // The seat to look from: the one picked in the list, or else the first chosen seat.
+  const seat = pickedSeat && props.selected.includes(pickedSeat) ? pickedSeat : (sortedSeats[0] ?? null);
   const viewing = fromSeat && seat ? seat : null;
 
   // The stage follows its placeholder in the dialog (also while the dialog moves or scrolls), or fills the screen.
@@ -376,6 +379,18 @@ export default function Hall3D(props: Props) {
 
   const controls = (
     <div className="flex flex-wrap items-center gap-2">
+      {sortedSeats.length > 1 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-ink-2">Seat</span>
+          <select aria-label="Seat to view from" value={seat ?? ''} onChange={(e) => setPickedSeat(e.target.value)} className="rounded-xl bg-card px-3 py-2 text-sm ring-1 ring-line">
+            {sortedSeats.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <Button variant="secondary" onClick={() => setFromSeat((v) => !v)} disabled={!seat && !fromSeat}>
         {viewing ? 'Back to the hall' : 'View from my seat'}
       </Button>
@@ -394,7 +409,7 @@ export default function Hall3D(props: Props) {
 
   const status = (
     <p className="text-sm text-ink-2">
-      {props.selected.length} seat{props.selected.length === 1 ? '' : 's'} chosen{props.selected.length ? `: ${[...props.selected].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0) || Number(a.slice(1)) - Number(b.slice(1))).join(', ')}` : ''}
+      {props.selected.length} seat{props.selected.length === 1 ? '' : 's'} chosen{props.selected.length ? `: ${sortedSeats.join(', ')}` : ''}
     </p>
   );
 
