@@ -1,0 +1,55 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/figtree';
+
+/* Palette and sizes come from docs/DESIGN.md. Contrast ratios were measured, not eyeballed. */
+@theme {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: #faf7f0;
+  --color-sheet: #ffffff;
+  --color-ink: #1d1b16;
+  --color-muted: #5f5a4e;
+  --color-pine: #1f4d3a;
+  --color-pine-deep: #163a2b;
+  --color-wash: #eef3ee;
+  --color-edge: #8a8473;
+  --color-line: #e3ddd0;
+  --color-danger: #9b2c1f;
+
+  --radius-control: 6px;
+  --radius-sheet: 12px;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+/* Selection and focus use the brand colour instead of the browser default. */
+::selection {
+  background: var(--color-pine);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-pine);
+  outline-offset: 2px;
+}
+
+/* Anyone who asks their device for less motion gets none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
