@@ -1,6 +1,7 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { Vector3 } from 'three';
 import { layerRows, ROWS_PER_LAYER, SEATS_PER_ROW } from '../lib/hall';
 import { embedUrl, watchPage, youtubeId } from '../lib/youtube';
@@ -304,26 +305,48 @@ function Scene({ taken, selected, onToggle, hideSeat }: Pick<Props, 'taken' | 's
 
 /**
  * The hall in 3D. Any free seat in any layer can be picked (the page switches the booking to that layer).
- * "View from my seat" looks at the screen from the chosen seat. "Immersive view" goes full screen and plays the trailer on the screen.
+ * "View from my seat" looks at the screen from the chosen seat. "Immersive view" goes full screen.
+ *
+ * The 3D stage (canvas and trailer player) lives in one element on the page body and is moved and resized to sit over
+ * a placeholder in the dialog, or to fill the screen. Because it is never re-created, the trailer keeps playing
+ * from the same moment when you go in and out of the immersive view.
  */
 export default function Hall3D(props: Props) {
   const ok = useMemo(webglWorks, []);
   const [immersive, setImmersive] = useState(false);
   const [fromSeat, setFromSeat] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
+  const [muted, setMuted] = useState(true);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const placeholderRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLIFrameElement>(null);
-  const [muted, setMuted] = useState(true);
   const trailerId = props.trailerUrl ? youtubeId(props.trailerUrl) : null;
   const seat = props.selected[0] ?? null;
   const viewing = fromSeat && seat ? seat : null;
   const layerName = seat ? props.layers[Math.floor((seat.charCodeAt(0) - 65) / ROWS_PER_LAYER)]?.name : undefined;
 
-  // Full screen when the immersive view opens; leaving full screen (Escape) leaves the view.
+  // The stage follows its placeholder in the dialog (also while the dialog moves or scrolls), or fills the screen.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    let frame = 0;
+    const follow = () => {
+      if (immersive) {
+        Object.assign(stage.style, { left: '0px', top: '0px', width: '100vw', height: '100vh', visibility: 'visible' });
+      } else {
+        const r = placeholderRef.current?.getBoundingClientRect();
+        if (r && r.width > 0) Object.assign(stage.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, visibility: 'visible' });
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [immersive, ok]);
+
+  // Full screen when the immersive view opens; leaving full screen (Escape) goes back to the dialog.
   useEffect(() => {
     if (!immersive) return;
-    const box = boxRef.current;
-    void box?.requestFullscreen?.().catch(() => undefined);
+    void stageRef.current?.requestFullscreen?.().catch(() => undefined);
     const onChange = () => { if (!document.fullscreenElement) setImmersive(false); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setImmersive(false); };
     document.addEventListener('fullscreenchange', onChange);
@@ -335,24 +358,6 @@ export default function Hall3D(props: Props) {
     };
   }, [immersive]);
 
-  const controls = (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="secondary" onClick={() => setFromSeat((v) => !v)} disabled={!seat && !fromSeat}>
-        {viewing ? 'Back to the hall' : 'View from my seat'}
-      </Button>
-      {!immersive && (
-        <Button variant="secondary" onClick={() => setImmersive(true)}>
-          Immersive view
-        </Button>
-      )}
-      {immersive && trailerId && (
-        <Button variant="secondary" onClick={toggleSound}>
-          {muted ? 'Unmute' : 'Mute'}
-        </Button>
-      )}
-    </div>
-  );
-
   /** Mute or unmute the trailer by messaging the player (it is loaded with the JS API switched on). */
   function toggleSound() {
     const next = !muted;
@@ -362,13 +367,22 @@ export default function Hall3D(props: Props) {
     setMuted(next);
   }
 
-  const canvas = (
-    <Canvas camera={{ position: [0, 9, 24], fov: 55 }}>
-      <Scene taken={props.taken} selected={props.selected} onToggle={props.onToggle} hideSeat={viewing} />
-      {immersive && trailerId && <ScreenVideo target={videoRef} />}
-      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.1} />
-      <Rig seat={viewing} />
-    </Canvas>
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="secondary" onClick={() => setFromSeat((v) => !v)} disabled={!seat && !fromSeat}>
+        {viewing ? 'Back to the hall' : 'View from my seat'}
+      </Button>
+      {trailerId && (
+        <Button variant="secondary" onClick={toggleSound}>
+          {muted ? 'Unmute' : 'Mute'}
+        </Button>
+      )}
+      {!immersive && (
+        <Button variant="secondary" onClick={() => setImmersive(true)}>
+          Immersive view
+        </Button>
+      )}
+    </div>
   );
 
   const status = (
@@ -389,60 +403,70 @@ export default function Hall3D(props: Props) {
     );
   }
 
-  if (immersive) {
-    return (
-      <div ref={boxRef} className="fixed inset-0 z-[60]" style={{ background: "#191713" }} data-testid="immersive">
-        <div className="absolute inset-0">{canvas}</div>
-        {trailerId && (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div ref={videoRef} style={{ position: 'absolute', left: 0, top: 0, width: VIDEO_W, height: VIDEO_H, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: 'auto' }}>
-              <iframe
-                ref={playerRef}
-                width={VIDEO_W}
-                height={VIDEO_H}
-                src={embedUrl(trailerId, { autoplay: true, mute: true, api: true })}
-                title="Trailer on the screen"
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                referrerPolicy="strict-origin-when-cross-origin"
-                style={{ border: 0, background: '#191713' }}
-              />
-            </div>
+  const stage = (
+    <div ref={stageRef} data-testid={immersive ? 'immersive' : 'hall-3d'} className={immersive ? '' : 'overflow-hidden rounded-xl ring-1 ring-line'} style={{ position: 'fixed', zIndex: 70, background: '#14161a', visibility: 'hidden' }}>
+      <div className="absolute inset-0">
+        <Canvas camera={{ position: [0, 9, 24], fov: 55 }}>
+          <Scene taken={props.taken} selected={props.selected} onToggle={props.onToggle} hideSeat={viewing} />
+          <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.1} />
+          <Rig seat={viewing} />
+          {trailerId && <ScreenVideo target={videoRef} />}
+        </Canvas>
+      </div>
+      {trailerId && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div ref={videoRef} style={{ position: 'absolute', left: 0, top: 0, width: VIDEO_W, height: VIDEO_H, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: 'auto' }}>
+            <iframe
+              ref={playerRef}
+              width={VIDEO_W}
+              height={VIDEO_H}
+              src={embedUrl(trailerId, { autoplay: true, mute: true, api: true })}
+              title="Trailer on the screen"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              referrerPolicy="strict-origin-when-cross-origin"
+              style={{ border: 0, background: '#191713' }}
+            />
           </div>
-        )}
-        <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2 rounded-xl bg-card/90 p-2">
-          {controls}
-          <Button variant="quiet" onClick={() => setImmersive(false)}>
-            Exit immersive view
-          </Button>
         </div>
-        <div className="absolute bottom-3 left-3 space-y-1 rounded-xl bg-card/90 px-3 py-2">
-          {status}
+      )}
+      {immersive && (
+        <>
+          <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2 rounded-xl bg-card/90 p-2">
+            {controls}
+            <Button variant="quiet" onClick={() => setImmersive(false)}>
+              Exit immersive view
+            </Button>
+          </div>
+          <div className="absolute bottom-3 left-3 rounded-xl bg-card/90 px-3 py-2">{status}</div>
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {createPortal(stage, document.body)}
+      <Dialog title={`${props.title}: 3D view`} onClose={() => (immersive ? setImmersive(false) : props.onClose())} wide>
+        <div className="space-y-3">
+          {controls}
+          <div ref={placeholderRef} className="h-[55vh] min-h-72" />
+          <p className="text-sm text-ink-2">
+            Drag to look around, scroll to zoom, click any free seat to pick it. Standard seats are cream, Prime blue and Recliner gold. Picking a seat in another layer moves your booking to that layer.
+          </p>
           {trailerId ? (
             <p className="text-sm text-ink-2">
-              Trailer playing on the screen (press Unmute for sound). Not showing?{' '}
+              The trailer plays on the screen, muted until you press Unmute. Not showing?{' '}
               <a className="underline" href={watchPage(trailerId)} target="_blank" rel="noreferrer">Watch it on YouTube</a>.
             </p>
           ) : (
             <p className="text-sm text-ink-2">{props.trailerUrl ? 'This trailer link is not a YouTube address.' : 'This movie has no trailer link yet. An admin can add one with Edit.'}</p>
           )}
+          {status}
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <Dialog title={`${props.title}: 3D view`} onClose={props.onClose} wide>
-      <div ref={boxRef} className="space-y-3">
-        {controls}
-        <div className="h-[55vh] min-h-72 overflow-hidden rounded-xl ring-1 ring-line" data-testid="hall-3d">{canvas}</div>
-        <p className="text-sm text-ink-2">
-          Drag to look around, scroll to zoom, click any free seat to pick it. Standard seats are cream, Prime blue and Recliner gold. Picking a seat in another layer moves your booking to that layer.
-        </p>
-        {status}
-      </div>
-      <div className="mt-4 flex justify-end">
-        <Button variant="quiet" onClick={props.onClose}>Done</Button>
-      </div>
-    </Dialog>
+        <div className="mt-4 flex justify-end">
+          <Button variant="quiet" onClick={props.onClose}>Done</Button>
+        </div>
+      </Dialog>
+    </>
   );
 }
