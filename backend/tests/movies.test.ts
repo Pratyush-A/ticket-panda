@@ -131,7 +131,7 @@ describe('movies', () => {
       for (const body of [{ sectionId, tickets: 2 }, { sectionId, tickets: 2, seats: ['A1'] }, { sectionId, tickets: 1, seats: ['A1', 'A2'] }]) {
         const res = await book(e.id, body);
         expect(res.status).toBe(400);
-        expect(res.body.message).toMatch(/seat/i);
+        expect(res.body.error).toMatch(/seat/i);
       }
       expect((await t.db.query('SELECT seats_available FROM event_sections WHERE id = $1', [sectionId])).rows[0].seats_available).toBe(50);
     });
@@ -140,7 +140,7 @@ describe('movies', () => {
       const e = await makeMovie();
       const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets: 1, seats: ['F1'] });
       expect(res.status).toBe(400);
-      expect(res.body.message).toContain('F1');
+      expect(res.body.error).toContain('F1');
     });
 
     it.each([['A0'], ['A11'], ['P1'], ['a1'], ['A'], ['1A']])('rejects the seat name %s', async (seat) => {
@@ -159,7 +159,7 @@ describe('movies', () => {
       expect((await book(e.id, { sectionId, tickets: 1, seats: ['B5'] })).status).toBe(201);
       const res = await book(e.id, { sectionId, tickets: 2, seats: ['B4', 'B5'] }, ravi);
       expect(res.status).toBe(409);
-      expect(res.body.message).toContain('B5');
+      expect(res.body.error).toContain('B5');
       expect((await t.db.query('SELECT seats_available FROM event_sections WHERE id = $1', [sectionId])).rows[0].seats_available).toBe(49);
       expect((await seatMap(e.id)).body.seatMap.taken).toEqual(['B5']);
     });

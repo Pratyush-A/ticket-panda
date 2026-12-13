@@ -22,9 +22,17 @@ export interface EventRow {
   state: string;
   pincode: string;
   category: string;
+  /** The screen a movie runs on (1 to 3); null for every other kind of event. */
+  screen: number | null;
   starts_at: Date;
   thumbnail_updated_at: Date | null;
   sections: SectionView[];
+}
+
+export interface SeatMapRow {
+  screen: number;
+  layers: { sectionId: number; name: string }[];
+  taken: string[];
 }
 
 // RESTRICT reports 23001; a plain foreign key reports 23503. Either means rows still point at this event.
@@ -34,7 +42,7 @@ const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** An event with its sections and their group prices in one query. The thumbnail bytes are left out. */
 const SELECT_EVENTS = `
   SELECT e.id, e.code, e.name, e.venue, e.address_line1, e.address_line2, e.address_line3, e.city, e.state, e.pincode,
-         e.category, e.starts_at, e.thumbnail_updated_at,
+         e.category, e.screen, e.starts_at, e.thumbnail_updated_at,
          COALESCE((
            SELECT json_agg(json_build_object(
                     'id', s.id, 'name', s.name, 'seatsAvailable', s.seats_available, 'pricePaise', s.price_paise,
@@ -68,10 +76,10 @@ export class EventsRepo {
       const image = e.thumbnail ? checkImage(e.thumbnail) : undefined;
       const { rows } = await client.query<{ id: number }>(
         `INSERT INTO events (code, name, venue, address_line1, address_line2, address_line3, city, state, pincode, category, starts_at,
-                             thumbnail, thumbnail_type, thumbnail_updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $12::bytea IS NULL THEN NULL ELSE now() END) RETURNING id`,
+                             thumbnail, thumbnail_type, thumbnail_updated_at, screen)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $12::bytea IS NULL THEN NULL ELSE now() END, $14) RETURNING id`,
         [code, e.name, e.venue.name, e.venue.addressLine1, e.venue.addressLine2, e.venue.addressLine3, e.venue.city, e.venue.state, e.venue.pincode,
-         e.category, e.startsAt, typeof image === 'object' ? image.data : null, typeof image === 'object' ? image.type : null],
+         e.category, e.startsAt, typeof image === 'object' ? image.data : null, typeof image === 'object' ? image.type : null, e.category === 'movie' ? e.screen : null],
       );
       const eventId = rows[0]!.id;
       for (const [position, s] of e.sections.entries()) {
@@ -146,6 +154,7 @@ export class EventsRepo {
       if (c.name !== undefined) set('name', c.name);
       if (c.category !== undefined) set('category', c.category);
       if (c.startsAt !== undefined) set('starts_at', c.startsAt);
+      if (c.screen !== undefined) set('screen', c.screen);
       if (c.venue) {
         set('venue', c.venue.name);
         set('address_line1', c.venue.addressLine1);
@@ -202,6 +211,18 @@ export class EventsRepo {
   async addSeats(eventId: number, sectionId: number, seats: number): Promise<EventRow | undefined> {
     const done = await this.db.query('UPDATE event_sections SET seats_available = seats_available + $3 WHERE id = $2 AND event_id = $1', [eventId, sectionId, seats]);
     return done.rowCount ? this.findById(eventId) : undefined;
+  }
+
+  /** The three layers of a movie and which seats are taken right now. Undefined when the event is not a movie. */
+  async seatMap(id: number): Promise<SeatMapRow | undefined> {
+    const event = await this.db.query<{ screen: number }>(`SELECT screen FROM events WHERE id = $1 AND category = 'movie'`, [id]);
+    if (!event.rowCount) return undefined;
+    const layers = await this.db.query<{ sectionId: number; name: string }>('SELECT id AS "sectionId", name FROM event_sections WHERE event_id = $1 ORDER BY position, id', [id]);
+    const taken = await this.db.query<{ seat: string }>(
+      'SELECT seat FROM booked_seats WHERE event_id = $1 AND released_at IS NULL ORDER BY substr(seat, 1, 1), substr(seat, 2)::int',
+      [id],
+    );
+    return { screen: event.rows[0]!.screen, layers: layers.rows, taken: taken.rows.map((r) => r.seat) };
   }
 
   async thumbnail(id: number): Promise<{ type: string; data: Buffer } | undefined> {

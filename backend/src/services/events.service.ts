@@ -1,13 +1,15 @@
 import { HttpError } from '../common/errors.js';
 import type { EventChanges, NewEvent, SearchFilters } from '../events/schema.js';
 import { maxTicketsPerBooking } from '../pricing.js';
-import type { EventRow, EventsRepo, SectionView } from '../repositories/events.repo.js';
+import type { EventRow, EventsRepo, SectionView, SeatMapRow } from '../repositories/events.repo.js';
 
 export interface PublicEvent {
   id: number;
   code: string;
   name: string;
   category: string;
+  /** The screen a movie runs on (1 to 3); null for other events. */
+  screen: number | null;
   startsAt: string;
   venue: { name: string; addressLine1: string; addressLine2: string; addressLine3: string; city: string; state: string; pincode: string };
   thumbnailUrl: string | null;
@@ -28,6 +30,7 @@ export const toPublicEvent = (e: EventRow): PublicEvent => ({
   code: e.code,
   name: e.name,
   category: e.category,
+  screen: e.screen,
   startsAt: e.starts_at.toISOString(),
   venue: { name: e.venue, addressLine1: e.address_line1, addressLine2: e.address_line2, addressLine3: e.address_line3, city: e.city, state: e.state, pincode: e.pincode },
   // The number in the address changes whenever the picture does, so browsers never show an old one.
@@ -56,6 +59,13 @@ export class EventsService {
   }
 
   async update(id: number, changes: EventChanges): Promise<PublicEvent> {
+    const current = await this.events.findById(id);
+    if (!current) throw notFound();
+    // A movie's seat map is built from its three layers, so an event cannot become a movie or stop being one.
+    if (changes.category !== undefined && (changes.category === 'movie') !== (current.category === 'movie')) {
+      throw new HttpError(409, 'A movie cannot be changed into another kind of event, or the other way round');
+    }
+    if (changes.screen !== undefined && current.category !== 'movie') throw new HttpError(400, 'Please fix the highlighted fields', { screen: 'Only a movie has a screen' });
     const result = await this.events.update(id, changes);
     if (result === 'no_event') throw notFound();
     if (result === 'no_section') throw new HttpError(404, 'Ticket section not found');
@@ -69,9 +79,17 @@ export class EventsService {
   }
 
   async addSeats(eventId: number, sectionId: number, seats: number): Promise<PublicEvent> {
+    const current = await this.events.findById(eventId);
+    if (current?.category === 'movie') throw new HttpError(409, 'A movie screen has a fixed 150 seats, so seats cannot be added');
     const updated = await this.events.addSeats(eventId, sectionId, seats);
     if (!updated) throw notFound();
     return toPublicEvent(updated);
+  }
+
+  async seatMap(id: number): Promise<SeatMapRow> {
+    const map = await this.events.seatMap(id);
+    if (!map) throw new HttpError(404, 'This event has no seat map');
+    return map;
   }
 
   thumbnail(id: number) {

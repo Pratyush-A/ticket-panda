@@ -6,6 +6,8 @@ export interface PublicBooking {
   eventId: number;
   section: { id: number; name?: string };
   tickets: number;
+  /** The seats of a movie booking; empty for other events. */
+  seats: string[];
   pricePaise: number;
   totalPaise: number;
   status: 'confirmed' | 'cancelled';
@@ -24,6 +26,7 @@ const toPublic = (b: BookingRow): PublicBooking => ({
   eventId: b.event_id,
   section: { id: b.section_id },
   tickets: b.tickets,
+  seats: b.seats,
   pricePaise: b.price_paise,
   totalPaise: Number(b.total_paise),
   status: b.status,
@@ -56,8 +59,8 @@ const toAdminItem = (b: AdminBookingRow): AdminBooking => ({
 export class BookingsService {
   constructor(private readonly bookings: BookingsRepo) {}
 
-  async book(userId: number, eventId: number, sectionId: number, tickets: number): Promise<PublicBooking> {
-    const result = await this.bookings.book(userId, eventId, sectionId, tickets);
+  async book(userId: number, eventId: number, sectionId: number, tickets: number, seats?: string[]): Promise<PublicBooking> {
+    const result = await this.bookings.book(userId, eventId, sectionId, tickets, seats);
     switch (result.kind) {
       case 'ok':
         return { ...toPublic(result.booking), section: { id: result.booking.section_id, name: result.sectionName } };
@@ -69,6 +72,10 @@ export class BookingsService {
         throw new HttpError(409, `You can book at most ${result.max} tickets of ${result.sectionName} at a time. Please make a second booking for more tickets.`);
       case 'started':
         throw new HttpError(409, 'This event has already started');
+      case 'bad_seats':
+        throw new HttpError(400, result.message);
+      case 'seat_taken':
+        throw new HttpError(409, `${result.seats.length === 1 ? 'Seat' : 'Seats'} ${result.seats.join(', ')} ${result.seats.length === 1 ? 'was' : 'were'} just taken. Please choose other seats.`);
       case 'not_enough':
         throw new HttpError(
           409,

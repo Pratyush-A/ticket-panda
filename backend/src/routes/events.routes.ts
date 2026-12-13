@@ -54,6 +54,13 @@ export function eventsRoutes(events: EventsService, bookings: BookingsService, j
     } catch (e) { next(e); }
   });
 
+  // Movies only: the three layers and which seats are taken, so the seat map can be drawn.
+  router.get('/:id/seats', async (req, res, next) => {
+    try {
+      res.json({ seatMap: await events.seatMap(parseId(req.params.id)) });
+    } catch (e) { next(e); }
+  });
+
   router.put('/:id', requireAdmin, async (req, res, next) => {
     try {
       const id = parseId(req.params.id);
@@ -71,8 +78,8 @@ export function eventsRoutes(events: EventsService, bookings: BookingsService, j
   router.post('/:id/book', async (req, res, next) => {
     try {
       const id = parseId(req.params.id);
-      const { sectionId, tickets } = parse(bookSchema, req.body);
-      res.status(201).json({ booking: await bookings.book(req.user!.id, id, sectionId, tickets) });
+      const { sectionId, tickets, seats } = parse(bookSchema, req.body);
+      res.status(201).json({ booking: await bookings.book(req.user!.id, id, sectionId, tickets, seats) });
     } catch (e) { next(e); }
   });
 

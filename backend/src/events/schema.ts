@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { cheapestTotal } from '../pricing.js';
+import { LAYER_COUNT, SCREENS, SEATS_PER_LAYER, SEAT_NAME } from '../halls.js';
 
-export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre'] as const;
+export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'movie'] as const;
 
 export const STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
@@ -95,14 +96,28 @@ const uniqueNames = (sections: { name: string }[], ctx: z.RefinementCtx) => {
   if (new Set(names).size !== names.length) ctx.addIssue({ code: 'custom', path: [], message: 'Each section needs a different name' });
 };
 
-export const createEventSchema = z.object({
-  name: text('Name'),
-  category: z.enum(CATEGORIES, { error: `Category must be one of: ${CATEGORIES.join(', ')}` }),
-  startsAt: when,
-  venue,
-  sections: z.array(newSection).min(1, 'Add at least one ticket section').max(MAX_SECTIONS, `Use at most ${MAX_SECTIONS} sections`).superRefine(uniqueNames),
-  thumbnail: thumbnail.optional(),
-});
+const screen = z.number({ error: 'Choose screen 1, 2 or 3' }).int('Choose screen 1, 2 or 3').refine((n) => (SCREENS as readonly number[]).includes(n), 'Choose screen 1, 2 or 3');
+
+export const createEventSchema = z
+  .object({
+    name: text('Name'),
+    category: z.enum(CATEGORIES, { error: `Category must be one of: ${CATEGORIES.join(', ')}` }),
+    startsAt: when,
+    venue,
+    sections: z.array(newSection).min(1, 'Add at least one ticket section').max(MAX_SECTIONS, `Use at most ${MAX_SECTIONS} sections`).superRefine(uniqueNames),
+    thumbnail: thumbnail.optional(),
+    screen: z.number().optional(),
+  })
+  .superRefine((e, ctx) => {
+    if (e.category !== 'movie') {
+      if (e.screen !== undefined) ctx.addIssue({ code: 'custom', path: ['screen'], message: 'Only a movie has a screen' });
+      return;
+    }
+    // A movie runs on a screen with three layers of 50 seats: the shape is fixed so the seat map always fits.
+    if (!screen.safeParse(e.screen).success) ctx.addIssue({ code: 'custom', path: ['screen'], message: 'Choose screen 1, 2 or 3' });
+    if (e.sections.length !== LAYER_COUNT) ctx.addIssue({ code: 'custom', path: ['sections'], message: `A movie has exactly ${LAYER_COUNT} layers` });
+    else if (e.sections.some((s) => s.seats !== SEATS_PER_LAYER)) ctx.addIssue({ code: 'custom', path: ['sections'], message: `Every layer has exactly ${SEATS_PER_LAYER} seats` });
+  });
 
 // Seats are not editable here: only add-seats and bookings change them. The code never changes.
 export const changeEventSchema = z.object({
@@ -112,6 +127,7 @@ export const changeEventSchema = z.object({
   venue: venue.optional(),
   sections: z.array(sectionPricing).min(1).max(MAX_SECTIONS).optional(),
   thumbnail: thumbnail.nullable().optional(),
+  screen: screen.optional(),
 });
 
 export const addSeatsSchema = z.object({
@@ -134,6 +150,8 @@ export const searchSchema = z.object({
 export const bookSchema = z.object({
   sectionId: z.number({ error: 'Choose a ticket section' }).int('Choose a ticket section').min(1, 'Choose a ticket section'),
   tickets: z.number({ error: 'Tickets must be a whole number' }).int('Tickets must be a whole number').min(1, 'Book at least 1 ticket'),
+  // Movies only: the exact seats, such as ["A1", "A2"].
+  seats: z.array(z.string().regex(SEAT_NAME, 'A seat is a row letter A-O and a number 1-10, such as B7')).max(SEATS_PER_LAYER).optional(),
 });
 
 export type NewEvent = z.infer<typeof createEventSchema>;
