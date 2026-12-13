@@ -69,8 +69,8 @@ npm run dev
 ## Tests
 
 ```bash
-cd backend && npm test     # 257 tests; each run gets a real throwaway Postgres
-cd frontend && npm test    # 142 tests
+cd backend && npm test     # 263 tests; each run gets a real throwaway Postgres
+cd frontend && npm test    # 145 tests
 cd frontend && npm run build
 ```
 
