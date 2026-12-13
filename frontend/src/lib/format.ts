@@ -35,3 +35,6 @@ export function formatStart(iso: string, locale?: string, timeZone?: string): st
     timeZoneName: 'short',
   }).format(new Date(iso));
 }
+
+/** The booking reference a person can quote at the door, built from the booking id. */
+export const formatReference = (bookingId: number): string => `TP-${String(bookingId).padStart(6, '0')}`;

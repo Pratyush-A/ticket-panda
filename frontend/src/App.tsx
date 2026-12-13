@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell';
 import AdminPage from './pages/AdminPage';
 import AuthPage from './pages/AuthPage';
 import BookingsPage from './pages/BookingsPage';
+import EventPage from './pages/EventPage';
 import EventsPage from './pages/EventsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
@@ -17,6 +18,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<EventsPage />} />
+            <Route path="events/:id" element={<EventPage />} />
             <Route path="bookings" element={<BookingsPage />} />
             <Route element={<RequireAdmin />}>
               <Route path="admin" element={<AdminPage />} />
