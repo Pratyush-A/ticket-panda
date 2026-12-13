@@ -108,6 +108,18 @@ describe('signing in and out', () => {
     expect(screen.queryByLabelText('6-digit code')).not.toBeInTheDocument();
   });
 
+  it('shows the rate limit message with how long to wait, and holds the button until then', async () => {
+    mockFetch({
+      'POST /api/auth/otp/request': () => ({ status: 429, body: { error: 'Too many codes were sent to this number. Please wait a little before trying again.', retryAfterSeconds: 600 } }),
+    });
+    renderApp('/login');
+    await userEvent.type(await screen.findByLabelText('Mobile number'), '8480856982');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many codes were sent to this number');
+    expect(screen.getByText(/try again in 10 minutes/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
+  });
+
   it('creates an account with a name, a phone number and a code', async () => {
     const fetchMock = mockFetch({
       'POST /api/auth/otp/request': () => ok,

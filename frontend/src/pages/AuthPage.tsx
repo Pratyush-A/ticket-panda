@@ -10,6 +10,13 @@ import { AuthLayout } from './AuthLayout';
 /** Seconds a person must wait before asking for another code. The server enforces it too. */
 const RESEND_AFTER = 30;
 
+/** "45 seconds", or "10 minutes" once it is a minute or more. */
+function waitText(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.ceil(seconds / 60);
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
 /** Log in and create account share one layout: first the mobile number, then the code sent to it on WhatsApp. */
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const isLogin = mode === 'login';
@@ -107,7 +114,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             hint="We will send a 6-digit code on WhatsApp"
           />
           {message && !fields.phone && !fields.name && <Alert>{message}</Alert>}
-          <Button type="submit" busy={busy} busyLabel="Sending code…" className="w-full">
+          {wait > 0 && <p className="text-sm text-ink-2">You can try again in {waitText(wait)}.</p>}
+          <Button type="submit" busy={busy} busyLabel="Sending code…" disabled={wait > 0} className="w-full">
             Send code
           </Button>
         </form>
@@ -138,12 +146,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </Button>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button variant="secondary" disabled={wait > 0 || busy} onClick={() => void sendCode()}>
-              {wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}
+              {wait > 0 ? `Resend code in ${waitText(wait)}` : 'Resend code'}
             </Button>
             <Button
               variant="secondary"
               onClick={() => {
                 setStep('phone');
+                setUntil(0); // the wait belongs to the old number
                 setMessage('');
                 setFields({});
               }}
