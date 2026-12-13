@@ -12,7 +12,7 @@ An event ticket booking app. Customers browse upcoming events, sign in with a on
 - Sign up and log in with a one-time code sent to their phone (passwordless).
 - Search and filter upcoming events by name, city, state and category.
 - Book tickets in a section of an event. A section can have group prices (for example 3 tickets for ₹3,300 in total) and the cheapest combination is charged.
-- Movies: three screens, each with three layers (Standard, Prime, Recliner) of 50 seats, so 150 seats per screen. The customer chooses the exact seats, one per ticket, in one layer per booking. A 3D view of the hall is offered for movies only.
+- Movies: three screens, each with three layers (Standard, Prime, Recliner) of 50 seats, so 150 seats per screen. The customer sees the whole hall and chooses the exact seats, one per ticket, from any layers in one booking (each layer is priced on its own and the prices add up; the booking is all or nothing). A 3D view of the hall is offered for movies only.
 - See their bookings and cancel one before the event starts. Cancelling puts the seats back on sale.
 
 **Staff (email and password)**
@@ -68,8 +68,8 @@ npm run dev
 ## Tests
 
 ```bash
-cd backend && npm test     # 234 tests; each run gets a real throwaway Postgres
-cd frontend && npm test    # 134 tests
+cd backend && npm test     # 257 tests; each run gets a real throwaway Postgres
+cd frontend && npm test    # 142 tests
 cd frontend && npm run build
 ```
 
@@ -104,7 +104,7 @@ I used Claude (Anthropic) throughout this project, in chat with access to my pro
 ## Known limitations
 
 - There is no payment step: a booking confirms immediately.
-- A movie booking is one layer at a time, and seats are held only by being booked (no timed hold while choosing).
+- A movie booking can mix layers (one booking line per layer), and seats are held only by being booked (no timed hold while choosing).
 - The 3D view is a simple hall (steps, seats, screen) and needs WebGL. Without it the page says so and the seat grid still works.
 - The free Render plan sleeps when idle, so the first request can be slow.
 - Login codes depend on an external service whose address and key are private settings.
