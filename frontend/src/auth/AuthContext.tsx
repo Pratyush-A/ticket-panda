@@ -8,7 +8,7 @@ interface AuthState {
   /** False while we are checking a stored token, so screens do not flash the login page. */
   ready: boolean;
   /** Customers: finish signing up or logging in with the code that was sent. */
-  verifyCode: (purpose: endpoints.Purpose, phone: string, code: string) => Promise<void>;
+  verifyCode: (purpose: endpoints.Purpose, phone: string, code: string, name?: string) => Promise<void>;
   /** Staff: email and password. */
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       logout,
       login: async (email, password) => start(await endpoints.login(email, password)),
-      verifyCode: async (purpose, phone, code) => start(await endpoints.verifyCode(purpose, phone, code)),
+      verifyCode: async (purpose, phone, code, name) => start(await endpoints.verifyCode(purpose, phone, code, name)),
     };
   }, [user, ready, logout]);
 

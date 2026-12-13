@@ -18,6 +18,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const location = useLocation();
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [form, setForm] = useState({ name: '', phone: '', code: '' });
+  // True when a login used a number with no account: the code was sent, and the person now gives a name to create one.
+  const [newAccount, setNewAccount] = useState(false);
+  const creating = !isLogin || newAccount;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -50,7 +53,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setMessage('');
     setFields({});
     try {
-      await requestCode(purpose, form.phone, isLogin ? undefined : form.name);
+      const answer = await requestCode(purpose, form.phone, isLogin ? undefined : form.name);
+      setNewAccount(isLogin && answer.newAccount);
       setWait(RESEND_AFTER);
       return true;
     } catch (err) {
@@ -76,7 +80,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setMessage('');
     setFields({});
     try {
-      await verifyCode(purpose, form.phone, form.code);
+      await verifyCode(purpose, form.phone, form.code, isLogin && newAccount ? form.name : undefined);
     } catch (err) {
       fail(err);
       setBusy(false);
@@ -112,6 +116,12 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           <p className="text-ink-2">
             We sent a code to <span className="font-semibold text-ink">{form.phone}</span> on WhatsApp.
           </p>
+          {isLogin && newAccount && (
+            <>
+              <p className="rounded-xl bg-raised px-3 py-2 text-sm text-ink-2">There is no account with this number yet. Tell us your name and enter the code to create one.</p>
+              <Field label="Your name" name="name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={fields.name} />
+            </>
+          )}
           <Field
             label="6-digit code"
             name="code"
@@ -122,9 +132,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             onChange={(e) => setForm({ ...form, code: e.target.value.replace(/\D/g, '').slice(0, 6) })}
             error={fields.code}
           />
-          {message && !fields.code && <Alert>{message}</Alert>}
-          <Button type="submit" busy={busy} busyLabel={isLogin ? 'Logging in…' : 'Creating account…'} className="w-full">
-            {isLogin ? 'Log in' : 'Create account'}
+          {message && !fields.code && !fields.name && <Alert>{message}</Alert>}
+          <Button type="submit" busy={busy} busyLabel={creating ? 'Creating account…' : 'Logging in…'} className="w-full">
+            {creating ? 'Create account' : 'Log in'}
           </Button>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button variant="secondary" disabled={wait > 0 || busy} onClick={() => void sendCode()}>

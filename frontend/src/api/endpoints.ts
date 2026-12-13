@@ -9,10 +9,12 @@ interface AuthResponse {
 /** Password login, for staff only. */
 export const login = (email: string, password: string) => api.request<AuthResponse>('POST', '/api/auth/login', { email, password });
 export type Purpose = 'signup' | 'login';
-/** Asks for a one-time code on WhatsApp. The server answers the same for a number with no account when logging in. */
+/** Asks for a one-time code on WhatsApp. For a login with a number that has no account, a code is still sent and newAccount is true. */
 export const requestCode = (purpose: Purpose, phone: string, name?: string) =>
-  api.request<{ sent: true; expiresInSeconds: number; resendAfterSeconds: number }>('POST', '/api/auth/otp/request', name === undefined ? { purpose, phone } : { purpose, phone, name });
-export const verifyCode = (purpose: Purpose, phone: string, code: string) => api.request<AuthResponse>('POST', '/api/auth/otp/verify', { purpose, phone, code });
+  api.request<{ sent: true; expiresInSeconds: number; resendAfterSeconds: number; newAccount: boolean }>('POST', '/api/auth/otp/request', name === undefined ? { purpose, phone } : { purpose, phone, name });
+/** The name is only sent when a login turns out to be a new number. */
+export const verifyCode = (purpose: Purpose, phone: string, code: string, name?: string) =>
+  api.request<AuthResponse>('POST', '/api/auth/otp/verify', name === undefined ? { purpose, phone, code } : { purpose, phone, code, name });
 export const me = () => api.request<{ user: User }>('GET', '/api/auth/me');
 
 /** Only filters that have a value are sent, so an empty box never narrows the search. */
