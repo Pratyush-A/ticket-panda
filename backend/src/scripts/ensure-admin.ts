@@ -20,3 +20,15 @@ export async function ensureAdmin(db: Db, { email, password, bcryptRounds }: Adm
     [email, hash],
   );
 }
+
+/**
+ * Reads the admin settings from the environment. Dashboards often keep a stray space or newline
+ * from a paste, which would become part of the email and lock the admin out, so both ends are trimmed.
+ */
+export function readAdminEnv(env: Record<string, string | undefined>): { email: string; password: string } {
+  const email = env.ADMIN_EMAIL?.trim();
+  const password = env.ADMIN_PASSWORD?.trim();
+  if (!email) throw new Error('Set ADMIN_EMAIL');
+  if (!password) throw new Error('Set ADMIN_PASSWORD');
+  return { email, password };
+}
