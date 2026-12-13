@@ -45,3 +45,17 @@ export const makeEvent = (overrides: Partial<import('../api/types').EventItem> =
   seatsAvailable: 100,
   ...overrides,
 });
+
+export const makeBooking = (overrides: Partial<import('../api/types').BookingWithEvent> = {}): import('../api/types').BookingWithEvent => ({
+  id: 42,
+  eventId: 1,
+  tickets: 2,
+  pricePaise: 50_000,
+  totalPaise: 100_000,
+  status: 'confirmed',
+  bookedAt: new Date().toISOString(),
+  cancelledAt: null,
+  canCancel: true,
+  event: { id: 1, code: 'ROCK-001', name: 'Rock Night', venue: 'City Arena', startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString() },
+  ...overrides,
+});
