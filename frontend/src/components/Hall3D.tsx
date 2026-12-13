@@ -25,7 +25,11 @@ const ROW_GAP = 1.15;
 const RISE = 0.28;
 const SEAT_GAP = 0.82;
 const AISLE = 0.9;
-const SCREEN = new Vector3(0, 3.2, -2.2);
+/** The screen is 16:9, so a YouTube video fills it with no black bars. */
+const SCREEN_W = 9.6;
+const SCREEN_H = 5.4;
+const SCREEN_Y = 3.6;
+const SCREEN = new Vector3(0, SCREEN_Y, -2.2);
 /** A tint for each layer, so the three kinds of seat can be told apart in the hall. */
 const LAYER_COLOUR = ['#e8e4da', '#cfe0ea', '#ecd9b5'];
 
@@ -116,9 +120,14 @@ function Rig({ seat }: { seat: string | null }) {
 }
 
 const VIDEO_W = 640;
-const VIDEO_H = 269;
+const VIDEO_H = 360;
 /** The four corners of the screen's front face, clockwise from the top left. */
-const SCREEN_CORNERS = [new Vector3(-5, 5.3, -2.12), new Vector3(5, 5.3, -2.12), new Vector3(5, 1.1, -2.12), new Vector3(-5, 1.1, -2.12)];
+const SCREEN_CORNERS = [
+  new Vector3(-SCREEN_W / 2, SCREEN_Y + SCREEN_H / 2, -2.12),
+  new Vector3(SCREEN_W / 2, SCREEN_Y + SCREEN_H / 2, -2.12),
+  new Vector3(SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, -2.12),
+  new Vector3(-SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, -2.12),
+];
 
 /** The CSS matrix3d that stretches a VIDEO_W x VIDEO_H box onto four points on the page (a homography, solved by elimination). */
 function homography(dst: { x: number; y: number }[]): string {
@@ -197,15 +206,15 @@ function Decor({ closed }: { closed: boolean }) {
         <boxGeometry args={[18, 11, 0.2]} />
         <meshStandardMaterial color={WALL} />
       </mesh>
-      <mesh position={[0, 3.2, -2.3]}>
-        <boxGeometry args={[10.7, 4.9, 0.1]} />
+      <mesh position={[0, SCREEN_Y, -2.3]}>
+        <boxGeometry args={[SCREEN_W + 0.7, SCREEN_H + 0.7, 0.1]} />
         <meshStandardMaterial color="#0d0e10" />
       </mesh>
-      <Glow position={[0, 5.78, -2.12]} size={[10.9, 0.1, 0.08]} />
-      <Glow position={[0, 0.62, -2.12]} size={[10.9, 0.1, 0.08]} />
-      <Glow position={[-5.4, 3.2, -2.12]} size={[0.1, 5.2, 0.08]} />
-      <Glow position={[5.4, 3.2, -2.12]} size={[0.1, 5.2, 0.08]} />
-      <pointLight position={[0, 3.2, -0.5]} intensity={14} distance={12} color={WARM} />
+      <Glow position={[0, SCREEN_Y + (SCREEN_H + 0.7) / 2 + 0.08, -2.12]} size={[SCREEN_W + 0.9, 0.1, 0.08]} />
+      <Glow position={[0, SCREEN_Y - (SCREEN_H + 0.7) / 2 - 0.08, -2.12]} size={[SCREEN_W + 0.9, 0.1, 0.08]} />
+      <Glow position={[-(SCREEN_W + 0.7) / 2 - 0.08, SCREEN_Y, -2.12]} size={[0.1, SCREEN_H + 0.9, 0.08]} />
+      <Glow position={[(SCREEN_W + 0.7) / 2 + 0.08, SCREEN_Y, -2.12]} size={[0.1, SCREEN_H + 0.9, 0.08]} />
+      <pointLight position={[0, SCREEN_Y, -0.5]} intensity={14} distance={12} color={WARM} />
       <pointLight position={[-6.2, 4, 0]} intensity={8} distance={9} color="#ff9d6b" />
       <pointLight position={[6.2, 4, 0]} intensity={8} distance={9} color="#ff9d6b" />
       {/* Curtains either side of the screen. */}
@@ -280,8 +289,8 @@ function Scene({ taken, selected, onToggle, hideSeat }: Pick<Props, 'taken' | 's
       <ambientLight intensity={0.7} />
       <directionalLight position={[4, 12, 10]} intensity={0.8} />
       <Decor closed={hideSeat !== null} />
-      <mesh position={[0, 3.2, -2.2]}>
-        <boxGeometry args={[10, 4.2, 0.15]} />
+      <mesh position={[0, SCREEN_Y, -2.2]}>
+        <boxGeometry args={[SCREEN_W, SCREEN_H, 0.15]} />
         <meshStandardMaterial color="#f4f1ea" emissive="#d9d4c6" emissiveIntensity={0.6} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 8]}>
