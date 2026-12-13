@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Icon } from './Icon';
 
 interface DialogProps {
   title: string;
@@ -10,7 +11,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /**
  * A modal dialog: named for screen readers, focus moves in and is kept inside, Escape and the dimmed
- * area close it, and focus returns to the button that opened it. On phones it rises from the bottom.
+ * area close it, and focus returns to the button that opened it. On phones it is a sheet that rises
+ * from the bottom edge; on wider screens it settles in at the centre.
  */
 export function Dialog({ title, onClose, children }: DialogProps) {
   const titleId = useId();
@@ -50,7 +52,7 @@ export function Dialog({ title, onClose, children }: DialogProps) {
   return (
     <div
       data-testid="dialog-backdrop"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 sm:items-center"
+      className="scrim fixed inset-0 z-50 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -58,11 +60,16 @@ export function Dialog({ title, onClose, children }: DialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet-rise max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-sheet bg-sheet p-6 sm:rounded-sheet"
+        className="sheet max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-card p-6 shadow-[0_-8px_32px_rgb(22_25_21/0.14)] sm:max-w-md sm:rounded-2xl sm:shadow-[0_16px_48px_rgb(22_25_21/0.18)]"
       >
-        <h2 id={titleId} ref={headingRef} tabIndex={-1} className="mb-4 text-xl font-bold outline-none">
-          {title}
-        </h2>
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <h2 id={titleId} ref={headingRef} tabIndex={-1} className="text-xl font-semibold outline-none">
+            {title}
+          </h2>
+          <button type="button" onClick={onClose} className="btn-quiet -mr-3 -mt-2 w-11 px-0" aria-label="Close">
+            <Icon name="close" />
+          </button>
+        </div>
         {children}
       </div>
     </div>

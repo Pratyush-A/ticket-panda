@@ -5,6 +5,7 @@ import type { BookingWithEvent } from '../api/types';
 import { formatPaise, formatReference, formatStart } from '../lib/format';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { EmptyState } from '../ui/EmptyState';
 
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<BookingWithEvent[] | null>(null);
@@ -27,45 +28,53 @@ export default function BookingsPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-3xl font-bold">My bookings</h1>
-      {error && <p role="alert" className="font-semibold text-danger">{error}</p>}
-      {!error && bookings === null && <p className="text-muted">Loading your bookings…</p>}
+      <h1 className="text-3xl font-semibold tracking-[-0.01em]">My bookings</h1>
+      <div className="mt-5">
+        {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-danger">{error}</p>}
+        {!error && bookings === null && <div className="h-40 animate-pulse rounded-2xl bg-raised" aria-busy="true" aria-label="Loading your bookings" />}
 
-      {bookings?.length === 0 && (
-        <p className="text-muted">
-          No bookings yet.{' '}
-          <Link to="/" className="inline-flex min-h-11 items-center font-semibold text-pine underline">
-            Browse events
-          </Link>
-        </p>
-      )}
+        {bookings?.length === 0 && (
+          <EmptyState title="No bookings yet.">
+            <Link to="/" className="btn-primary mt-3">
+              Browse events
+            </Link>
+          </EmptyState>
+        )}
 
-      {bookings && bookings.length > 0 && (
-        <ul>
-          {bookings.map((b) => (
-            <li key={b.id} className="flex flex-col gap-3 border-b border-line py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-bold tracking-wide text-pine">{formatReference(b.id)}</p>
-                <h2 className="text-lg font-bold">{b.event.name}</h2>
-                <p className="text-muted">
-                  {b.event.venue} · {formatStart(b.event.startsAt)}
-                </p>
-                <p className="text-muted">
-                  {b.tickets} ticket{b.tickets === 1 ? '' : 's'} · <span className="font-semibold text-ink">{formatPaise(b.totalPaise)}</span>
-                </p>
-                <p className={`font-semibold ${b.status === 'cancelled' ? 'text-muted line-through' : 'text-pine'}`}>
-                  {b.status === 'cancelled' ? 'Cancelled' : 'Confirmed'}
-                </p>
-              </div>
-              {b.canCancel && (
-                <Button variant="secondary" aria-label={`Cancel booking ${formatReference(b.id)} for ${b.event.name}`} onClick={() => setCancelling(b)}>
-                  Cancel booking
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+        {bookings && bookings.length > 0 && (
+          <ul className="grid gap-5 md:grid-cols-2">
+            {bookings.map((b) => {
+              const cancelled = b.status === 'cancelled';
+              return (
+                // A ticket you own gets the stub: tear-off notches, a printed reference, a rubber stamp.
+                <li key={b.id} className="overflow-hidden rounded-2xl bg-card ring-1 ring-line">
+                  <div className="p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <h2 className={`text-lg font-semibold leading-snug ${cancelled ? 'text-muted line-through' : ''}`}>{b.event.name}</h2>
+                      <span className={`stamp -rotate-2 text-xs ${cancelled ? 'text-danger' : 'text-pine'}`}>{cancelled ? 'Cancelled' : 'Confirmed'}</span>
+                    </div>
+                    <p className="mt-1 text-ink-2">{b.event.venue}</p>
+                    <p className="text-ink-2">{formatStart(b.event.startsAt)}</p>
+                  </div>
+                  <div className="ticket-notch h-0 border-t border-dashed border-edge [--notch-at:0px]" aria-hidden="true" />
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+                    <div>
+                      <p className="font-print text-sm tracking-wide text-ink-2">{formatReference(b.id)}</p>
+                      <p className="mt-1 text-muted">{b.tickets} ticket{b.tickets === 1 ? '' : 's'}</p>
+                      <p className="font-semibold tabular-nums">{formatPaise(b.totalPaise)}</p>
+                    </div>
+                    {b.canCancel && (
+                      <Button variant="secondary" aria-label={`Cancel booking ${formatReference(b.id)} for ${b.event.name}`} onClick={() => setCancelling(b)}>
+                        Cancel booking
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       {cancelling && (
         <ConfirmDialog

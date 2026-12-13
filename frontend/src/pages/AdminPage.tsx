@@ -6,6 +6,7 @@ import { EventFormDialog } from '../components/EventFormDialog';
 import { categoryLabel, formatPaise, formatStart, seatsLabel } from '../lib/format';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { EmptyState } from '../ui/EmptyState';
 
 type Open = { kind: 'add' } | { kind: 'edit' | 'seats' | 'delete'; event: EventItem } | null;
 
@@ -26,44 +27,47 @@ export default function AdminPage() {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">Manage events</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-[-0.01em]">Manage events</h1>
         <Button onClick={() => setOpen({ kind: 'add' })}>Add event</Button>
       </div>
 
-      {error && <p role="alert" className="font-semibold text-danger">{error}</p>}
-      {!error && events === null && <p className="text-muted">Loading events…</p>}
-      {events?.length === 0 && <p className="text-muted">No events yet. Add the first one.</p>}
+      <div className="mt-5">
+        {error && <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-danger">{error}</p>}
+        {!error && events === null && <div className="h-40 animate-pulse rounded-2xl bg-raised" aria-busy="true" aria-label="Loading events" />}
+        {events?.length === 0 && <EmptyState title="No events yet. Add the first one." />}
 
-      {events && events.length > 0 && (
-        <ul>
-          {events.map((event) => (
-            <li key={event.id} className="flex flex-col gap-3 border-b border-line py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-bold tracking-wide text-muted">{event.code}</p>
-                <h2 className="text-lg font-bold">{event.name}</h2>
-                <p className="text-muted">
-                  {categoryLabel(event.category)} · {event.venue} · {formatStart(event.startsAt)}
-                </p>
-                <p className="text-muted">
-                  {formatPaise(event.pricePaise)} · <span>{seatsLabel(event.seatsAvailable)}</span>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" aria-label={`Edit ${event.name}`} onClick={() => setOpen({ kind: 'edit', event })}>
-                  Edit
-                </Button>
-                <Button variant="secondary" aria-label={`Add seats to ${event.name}`} onClick={() => setOpen({ kind: 'seats', event })}>
-                  Add seats
-                </Button>
-                <Button variant="danger" aria-label={`Delete ${event.name}`} onClick={() => setOpen({ kind: 'delete', event })}>
-                  Delete
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+        {events && events.length > 0 && (
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-card ring-1 ring-line">
+            {events.map((event) => (
+              <li key={event.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div>
+                  <p className="font-print text-sm tracking-wide text-muted">{event.code}</p>
+                  <h2 className="text-lg font-semibold">{event.name}</h2>
+                  <p className="text-ink-2">
+                    {categoryLabel(event.category)}, {event.venue}
+                  </p>
+                  <p className="text-ink-2">{formatStart(event.startsAt)}</p>
+                  <p className="text-muted">
+                    <span className="font-semibold tabular-nums text-ink">{formatPaise(event.pricePaise)}</span>, <span>{seatsLabel(event.seatsAvailable)}</span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" aria-label={`Edit ${event.name}`} onClick={() => setOpen({ kind: 'edit', event })}>
+                    Edit
+                  </Button>
+                  <Button variant="secondary" aria-label={`Add seats to ${event.name}`} onClick={() => setOpen({ kind: 'seats', event })}>
+                    Add seats
+                  </Button>
+                  <Button variant="secondary" className="text-danger" aria-label={`Delete ${event.name}`} onClick={() => setOpen({ kind: 'delete', event })}>
+                    Delete
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {open?.kind === 'add' && (
         <EventFormDialog

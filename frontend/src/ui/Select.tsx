@@ -9,11 +9,11 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 export function Select({ label, options, className = '', ...select }: SelectProps) {
   const id = useId();
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-[15px] font-medium">
         {label}
       </label>
-      <select id={id} className={`min-h-11 w-full rounded-control border border-edge bg-sheet px-3 text-base text-ink ${className}`} {...select}>
+      <select id={id} className={`input ${className}`} {...select}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

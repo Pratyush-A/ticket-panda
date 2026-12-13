@@ -11,6 +11,10 @@ describe('findViolations (the rules in docs/DESIGN.md)', () => {
     ['a black button', '<button className="bg-black text-white" />', /black/i],
     ['black text from a hex value', '.btn { background: #000000; }', /black/i],
     ['a pill chip', '<span className="rounded-full px-3" />', /pill/i],
+    ['a solid ink fill', '<div className="bg-ink text-card" />', /ink/i],
+    ['a black button style', '<a className="btn-ink" />', /ink/i],
+    ['a black checkbox', '<input className="accent-ink" />', /checkbox/i],
+    ['the retired bamboo colour', '<div className="bg-bamboo" />', /bamboo/i],
     ['a gradient', '<div className="bg-gradient-to-r from-pine" />', /gradient/i],
     ['the Inter font', "font-family: 'Inter', sans-serif;", /font/i],
     ['the Roboto font', 'font-family: Roboto;', /font/i],
@@ -22,8 +26,8 @@ describe('findViolations (the rules in docs/DESIGN.md)', () => {
     expect(found.join(' ')).toMatch(expected);
   });
 
-  it('accepts the palette tokens and a normal button', () => {
-    const source = '<button className="bg-pine text-paper rounded-md border border-edge">Book</button>';
+  it('accepts the palette tokens, ink tints and a normal button', () => {
+    const source = '<button className="bg-pine text-card rounded-xl border border-edge hover:bg-ink/6">Book</button>';
     expect(findViolations(source, 'ok.tsx')).toEqual([]);
   });
 });

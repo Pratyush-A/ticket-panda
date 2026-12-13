@@ -1,71 +1,233 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/familjen-grotesk';
+@import '@fontsource/departure-mono';
 
-/* Palette and sizes come from docs/DESIGN.md. Contrast ratios were measured, not eyeballed. */
+/*
+ * TicketPanda.
+ * Printed on paper: a warm off-white ground taken from the category posters, black ink for
+ * text, one calm pine green for actions and selection, tangerine for points and offers only.
+ * No black slabs anywhere: ink is for text, icons and the focus ring only.
+ * Actions are pine with light text (the one primary) or a card with an edge; selection is a
+ * pale pine tint with a pine edge, or a pine underline for tabs.
+ * Contrast on the page, APCA Lc (WCAG): ink 99 (17), ink-2 85 (8.4), muted 76 (5.9),
+ * pine 77 (6.1), light text on pine 86 (6.4), tangerine-text 75, danger 75, edge 36 (control boundaries).
+ * Line (Lc 15) is for hairlines between rows only, never the edge of a control.
+ * Sky (3.3) is for icons and map pins only, never text.
+ */
 @theme {
-  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Familjen Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  /* What a ticket printer prints: references, seat stamps, the QR stub. */
+  --font-print: 'Departure Mono', ui-monospace, monospace;
 
-  --color-paper: #faf7f0;
-  --color-sheet: #ffffff;
-  --color-ink: #1d1b16;
-  --color-muted: #5f5a4e;
-  --color-pine: #1f4d3a;
-  --color-pine-deep: #163a2b;
-  --color-wash: #eef3ee;
-  --color-edge: #8a8473;
-  --color-line: #e3ddd0;
-  --color-danger: #9b2c1f;
-
-  --radius-control: 6px;
-  --radius-sheet: 12px;
+  --color-page: #f7f6f1;
+  --color-card: #fefdfb;
+  --color-raised: #ece9e1;
+  --color-line: #dad7cf;
+  /* The edge of anything you can press or type into: Lc 30 or more on page and card. */
+  --color-edge: #b6b2a9;
+  --color-ink: #191713;
+  --color-ink-2: #4c4842;
+  --color-muted: #635e58;
+  /* Pine: the one primary. Fill for the main action, text for links, edge for selection. */
+  --color-pine: #296948;
+  --color-pine-hover: #1e5a3c;
+  --color-pine-tint: #e0f2e6;
+  --color-tangerine: #f88a3d;
+  --color-tangerine-text: #9c4400;
+  --color-sky: #0891c9;
+  --color-danger: #ad2b2d;
 }
 
-html {
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  -webkit-text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-height: 100dvh;
-}
-
-/* Selection and focus use the brand colour instead of the browser default. */
-::selection {
-  background: var(--color-pine);
-  color: var(--color-paper);
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-pine);
-  outline-offset: 2px;
-}
-
-/* Anyone who asks their device for less motion gets none. */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+@layer base {
+  html {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    /* Buttons answer the press themselves, so the grey tap flash goes. */
+    -webkit-tap-highlight-color: transparent;
+    font-size: 16px;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  /* The parts the browser draws, in the house colours. */
+  ::selection {
+    background: var(--color-pine-tint);
+    color: var(--color-ink);
+  }
+  html {
+    caret-color: var(--color-ink);
+    accent-color: var(--color-pine);
+    scrollbar-color: var(--color-line) transparent;
+  }
+  a {
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1.5px;
+  }
+  /* Reduced motion: movement goes, but sheets keep a short fade (see .sheet). */
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.sheet, .scrim), *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-/* Dialogs rise from the bottom on phones. The reduced-motion rule above turns this off for anyone who asks. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
+/* Buttons are 12px-cornered keys, chips 10px. Nothing is a pill and nothing is black. */
+@utility btn {
+  /* Press feedback lands on pointer-down, like a real key: 0.97 in 100ms. */
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-semibold transition-[color,background-color,border-color,transform] duration-100 ease-out select-none active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100;
+}
+@utility btn-primary {
+  @apply btn bg-pine text-card hover:bg-pine-hover disabled:bg-raised disabled:text-ink-2;
+}
+@utility btn-quiet {
+  @apply btn bg-transparent text-ink hover:bg-ink/6 disabled:opacity-40;
+}
+@utility btn-line {
+  @apply btn border border-edge bg-card text-ink hover:border-ink-2 hover:bg-page disabled:border-line disabled:text-muted;
+}
+@utility btn-danger {
+  @apply btn bg-danger text-card hover:bg-danger/90 disabled:opacity-60;
+}
+@utility input {
+  @apply min-h-11 w-full rounded-xl border border-edge bg-card px-3.5 text-base text-ink placeholder:text-muted focus:border-ink focus:outline-none focus:ring-2 focus:ring-ink/15;
+  &[aria-invalid='true'] {
+    @apply border-danger;
   }
-  to {
-    opacity: 1;
-    transform: none;
+}
+@utility chip {
+  @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[10px] border border-edge bg-card px-4 text-[15px] font-medium text-ink transition-[color,background-color,border-color,transform] duration-100 ease-out select-none hover:border-ink-2 active:scale-[0.97];
+  /* Selected: a pale pine tint with a pine edge, so it reads without colour too. */
+  &[aria-pressed='true'] {
+    @apply border-pine bg-pine-tint text-ink;
+  }
+}
+@utility rail {
+  /* The scroll padding keeps the first card lined up with the heading when it snaps. */
+  @apply -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
-.sheet-rise {
-  animation: rise 200ms ease-out;
+/* The one translucent material (header and phone tab bar); a utility so it can sit behind a breakpoint. */
+@utility chrome {
+  background: color-mix(in oklab, var(--color-page) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--color-page);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@layer components {
+  /*
+   * The signature, kept for tickets people own: two half-circle notches where
+   * the stub tears off. They are real holes, so they show the page colour.
+   * Event cards and panels don't use it, so a bought ticket stands apart.
+   */
+  .ticket-notch {
+    position: relative;
+  }
+  .ticket-notch::before,
+  .ticket-notch::after {
+    content: '';
+    position: absolute;
+    top: var(--notch-at, 62%);
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--notch-bg, var(--color-page));
+    /* The cut edge: only the inner half shows, the ticket's overflow hides the rest. */
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-ink) 22%, transparent);
+    transform: translateY(-50%);
+    z-index: 1;
+  }
+  .ticket-notch::before { left: -14px; }
+  .ticket-notch::after { right: -14px; }
+
+  /* A rubber stamp: printed face, double rule, slightly crooked. */
+  .stamp {
+    font-family: var(--font-print);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border: 2px solid currentColor;
+    box-shadow: inset 0 0 0 2px var(--stamp-gap, transparent), inset 0 0 0 3px currentColor;
+    border-radius: 4px;
+    padding: 4px 8px 3px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  /*
+   * Header and tab bar are one translucent material: content scrolls under
+   * them and stays faintly visible. Solid when the reader asks for less
+   * transparency.
+   */
+  /*
+   * Sheets rise from the bottom edge on phones (the iOS sheet curve, no
+   * overshoot) and settle from 97% on wider screens, anchored to the centre.
+   * The scrim dims in under them. With reduced motion, only the fade is left.
+   */
+  .scrim {
+    animation: scrim-in 200ms ease-out both;
+  }
+  .sheet {
+    animation: sheet-rise 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  @media (min-width: 640px) {
+    .sheet {
+      animation: sheet-settle 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet {
+      animation: scrim-in 150ms ease-out both;
+    }
+  }
+  @keyframes scrim-in {
+    from { opacity: 0; }
+  }
+  @keyframes sheet-rise {
+    from { transform: translateY(100%); }
+  }
+  @keyframes sheet-settle {
+    from { opacity: 0; transform: scale(0.97); }
+  }
+
+  /*
+   * Sign-in: the Gemini print of a city's venues (same paper and inks as the category
+   * posters) runs along the bottom; the card sits on the calm paper above it.
+   * Portrait screens show the skyline larger and anchored left so the panda stays in view.
+   */
+  .login-scene {
+    /* The print's own paper, sampled (oklch 0.948 0.016 95), so the picture has no edge. */
+    background-color: #f1eee2;
+    background-image: url('/login-scene.webp');
+    background-repeat: no-repeat;
+    background-size: 210% auto;
+    background-position: 12% 100%;
+  }
+  /* Landscape screens show the whole street; portrait ones (phones, upright tablets) keep the phone crop. */
+  @media (min-width: 640px) and (min-aspect-ratio: 1/1) {
+    .login-scene {
+      background-size: cover;
+      background-position: center bottom;
+    }
+  }
+
+  /* Points: tangerine text with the bolt, no coin or pill. */
+  .token {
+    @apply inline-flex items-center gap-1.5 font-semibold text-tangerine-text;
+  }
 }

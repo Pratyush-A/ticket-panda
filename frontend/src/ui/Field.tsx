@@ -12,19 +12,13 @@ export function Field({ label, error, hint, className = '', ...input }: FieldPro
   const id = useId();
   const messageId = `${id}-message`;
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-[15px] font-medium">
         {label}
       </label>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error || hint ? messageId : undefined}
-        className={`min-h-11 w-full rounded-control border bg-sheet px-3 text-base text-ink placeholder:text-muted ${error ? 'border-danger' : 'border-edge'} ${className}`}
-        {...input}
-      />
+      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? messageId : undefined} className={`input ${className}`} {...input} />
       {(error || hint) && (
-        <p id={messageId} className={`mt-1 text-sm ${error ? 'text-danger' : 'text-muted'}`}>
+        <p id={messageId} className={`text-sm ${error ? 'text-danger' : 'text-ink-2'}`}>
           {error ?? hint}
         </p>
       )}

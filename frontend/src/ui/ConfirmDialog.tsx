@@ -29,14 +29,14 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel, onCo
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <div className="mb-4 text-muted">{children}</div>
+      <div className="mb-5 text-ink-2">{children}</div>
       {error && (
-        <p role="alert" className="mb-4 font-semibold text-danger">
+        <p role="alert" className="mb-5 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="quiet" onClick={onClose}>
           {cancelLabel}
         </Button>
         <Button variant="danger" busy={busy} busyLabel="Working…" onClick={() => void confirm()}>

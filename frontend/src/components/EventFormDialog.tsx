@@ -83,12 +83,12 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         <Field label="Price per ticket (₹)" type="number" inputMode="decimal" min={0} step="any" value={v.rupees} onChange={set('rupees')} error={fields.pricePaise} />
         {!editing && <Field label="Seats available" type="number" inputMode="numeric" min={0} step={1} value={v.seats} onChange={set('seats')} error={fields.seatsAvailable} />}
         {message && (
-          <p role="alert" className="text-sm font-semibold text-danger">
+          <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">
             {message}
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" busy={busy} busyLabel="Saving…">

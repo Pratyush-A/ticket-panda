@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { searchEvents } from '../api/endpoints';
 import type { EventItem, SearchFilters } from '../api/types';
-import { CATEGORIES, categoryLabel, formatPaise, formatStart, seatsLabel } from '../lib/format';
+import { CATEGORIES, categoryLabel } from '../lib/format';
 import { Button } from '../ui/Button';
+import { EventCard } from '../components/EventCard';
+import { EmptyState } from '../ui/EmptyState';
 import { Field } from '../ui/Field';
+import { Icon } from '../ui/Icon';
+import { typePosterIds } from '../lib/posters';
 import { Select } from '../ui/Select';
 
 const EMPTY = { name: '', venue: '', category: '', minRupees: '', maxRupees: '', from: '', to: '' };
@@ -56,20 +59,28 @@ export default function EventsPage() {
     void load(EMPTY);
   }
 
+  const typePosters = typePosterIds(events ?? []);
+
   return (
     <>
-      <h1 className="mb-4 text-3xl font-bold">Upcoming events</h1>
+      <h1 className="text-3xl font-semibold tracking-[-0.01em]">Upcoming events</h1>
 
-      <form onSubmit={submit} role="search" aria-label="Find events" className="mb-6 space-y-3 border-b border-line pb-6">
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <Field label="Search by name" name="name" value={values.name} onChange={set('name')} />
+      <form onSubmit={submit} role="search" aria-label="Find events" className="mt-4 space-y-3 border-b border-line pb-6">
+        <div className="flex items-stretch gap-2">
+          <div className="relative flex-1">
+            <label htmlFor="events-name" className="sr-only">
+              Search by name
+            </label>
+            <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+            <input id="events-name" name="name" type="search" autoComplete="off" placeholder="Search by event name" className="input min-h-13 pl-12 text-lg" value={values.name} onChange={set('name')} />
           </div>
-          <Button type="submit">Search</Button>
+          <Button type="submit" className="min-h-13">
+            Search
+          </Button>
         </div>
         <details>
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-pine">More filters</summary>
-          <div className="grid gap-3 pt-2 sm:grid-cols-2">
+          <summary className="chip cursor-pointer list-none [&::-webkit-details-marker]:hidden">More filters</summary>
+          <div className="grid gap-3 pt-4 sm:grid-cols-2">
             <Field label="Venue" name="venue" value={values.venue} onChange={set('venue')} />
             <Select
               label="Category"
@@ -83,43 +94,42 @@ export default function EventsPage() {
             <Field label="Highest price (₹)" name="maxRupees" type="number" inputMode="decimal" min={0} step="any" value={values.maxRupees} onChange={set('maxRupees')} />
           </div>
         </details>
-        <Button variant="quiet" onClick={clear}>
+        <Button variant="quiet" onClick={clear} className="-ml-4">
           Clear filters
         </Button>
       </form>
 
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-danger">
-          <p className="font-semibold">{error}</p>
-          <Button variant="secondary" onClick={() => void load(values)}>
-            Retry
-          </Button>
-        </div>
-      )}
-      {!error && events === null && <p className="text-muted">Loading events…</p>}
-      {events?.length === 0 && <p className="text-muted">No events match your search. Try fewer filters.</p>}
-
-      {events && events.length > 0 && (
-        <ul>
-          {events.map((event) => (
-            <li key={event.id} className="border-b border-line">
-              <Link to={`/events/${event.id}`} className="flex min-h-11 flex-col gap-1 py-4 hover:bg-wash sm:flex-row sm:items-center sm:justify-between">
-                <span>
-                  <h2 className="text-lg font-bold">{event.name}</h2>
-                  <span className="block text-muted">
-                    <span className="font-semibold text-ink">{categoryLabel(event.category)}</span> · {event.venue}
-                  </span>
-                  <span className="block text-muted">{formatStart(event.startsAt)}</span>
-                </span>
-                <span className="sm:text-right">
-                  <span className="block text-lg font-bold">{formatPaise(event.pricePaise)}</span>
-                  <span className={`block text-sm ${event.seatsAvailable <= 10 ? 'font-semibold text-danger' : 'text-muted'}`}>{seatsLabel(event.seatsAvailable)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-6" aria-live="polite">
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-danger/10 px-4 py-3 text-danger">
+            <p>{error}</p>
+            <Button variant="secondary" onClick={() => void load(values)}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {!error && events === null && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4" aria-busy="true" aria-label="Loading events">
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} className="aspect-[4/6] animate-pulse rounded-2xl bg-raised" />
+            ))}
+          </div>
+        )}
+        {events?.length === 0 && (
+          <EmptyState title="No events match your search." mood="think">
+            Try fewer filters.
+          </EmptyState>
+        )}
+        {events && events.length > 0 && (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+            {events.map((event) => (
+              <li key={event.id}>
+                <EventCard event={event} typePoster={typePosters.has(event.id)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }

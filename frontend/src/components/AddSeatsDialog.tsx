@@ -32,11 +32,11 @@ export function AddSeatsDialog({ event, onSaved, onClose }: Props) {
 
   return (
     <Dialog title="Add seats" onClose={onClose}>
-      <p className="mb-3 text-muted">{event.name} has {event.seatsAvailable} seats available now.</p>
+      <p className="mb-4 text-ink-2">{event.name} has {event.seatsAvailable} seats available now.</p>
       <form onSubmit={submit} noValidate className="space-y-3">
         <Field label="Seats to add" type="number" inputMode="numeric" min={1} step={1} value={seats} onChange={(e) => setSeats(e.target.value)} error={error} />
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="quiet" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" busy={busy} busyLabel="Adding…">
