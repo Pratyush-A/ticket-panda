@@ -3,7 +3,7 @@ import { Html, OrbitControls } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { layerRows, ROWS_PER_LAYER, SEATS_PER_ROW } from '../lib/hall';
-import { embedUrl, youtubeId } from '../lib/youtube';
+import { embedUrl, watchPage, youtubeId } from '../lib/youtube';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 
@@ -240,7 +240,17 @@ export default function Hall3D(props: Props) {
             Exit immersive view
           </Button>
         </div>
-        <div className="absolute bottom-3 left-3 rounded-xl bg-card/90 px-3 py-2">{status}</div>
+        <div className="absolute bottom-3 left-3 space-y-1 rounded-xl bg-card/90 px-3 py-2">
+          {status}
+          {trailerId ? (
+            <p className="text-sm text-ink-2">
+              Trailer playing on the screen (muted). Not showing?{' '}
+              <a className="underline" href={watchPage(trailerId)} target="_blank" rel="noreferrer">Watch it on YouTube</a>.
+            </p>
+          ) : (
+            <p className="text-sm text-ink-2">{props.trailerUrl ? 'This trailer link is not a YouTube address.' : 'This movie has no trailer link yet. An admin can add one with Edit.'}</p>
+          )}
+        </div>
       </div>
     );
   }
