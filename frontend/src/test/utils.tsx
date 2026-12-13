@@ -34,21 +34,36 @@ export function renderApp(route = '/', loggedInAs?: typeof asha | typeof boss) {
   );
 }
 
-export const makeEvent = (overrides: Partial<import('../api/types').EventItem> = {}): import('../api/types').EventItem => ({
-  id: 1,
-  code: 'ROCK-001',
-  name: 'Rock Night',
-  venue: 'City Arena',
-  category: 'concert',
-  startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
-  pricePaise: 50_000,
+export const makeSection = (overrides: Partial<import('../api/types').Section> = {}): import('../api/types').Section => ({
+  id: 11,
+  name: 'General',
   seatsAvailable: 100,
+  pricePaise: 50_000,
+  groupPrices: [],
   ...overrides,
 });
+
+export const makeEvent = (overrides: Partial<import('../api/types').EventItem> = {}): import('../api/types').EventItem => {
+  const sections = overrides.sections ?? [makeSection()];
+  return {
+    id: 1,
+    code: 'TP-00001-ABC',
+    name: 'Rock Night',
+    category: 'concert',
+    startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+    venue: { name: 'City Arena', addressLine1: '12 MG Road', addressLine2: '', addressLine3: '', city: 'Bengaluru', state: 'Karnataka', pincode: '560001' },
+    thumbnailUrl: null,
+    fromPaise: Math.min(...sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => g.pricePaise)])),
+    seatsAvailable: sections.reduce((n, s) => n + s.seatsAvailable, 0),
+    sections,
+    ...overrides,
+  };
+};
 
 export const makeBooking = (overrides: Partial<import('../api/types').BookingWithEvent> = {}): import('../api/types').BookingWithEvent => ({
   id: 42,
   eventId: 1,
+  section: { id: 11, name: 'General' },
   tickets: 2,
   pricePaise: 50_000,
   totalPaise: 100_000,
@@ -56,6 +71,6 @@ export const makeBooking = (overrides: Partial<import('../api/types').BookingWit
   bookedAt: new Date().toISOString(),
   cancelledAt: null,
   canCancel: true,
-  event: { id: 1, code: 'ROCK-001', name: 'Rock Night', venue: 'City Arena', startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString() },
+  event: { id: 1, code: 'TP-00001-ABC', name: 'Rock Night', venue: 'City Arena', city: 'Bengaluru', state: 'Karnataka', startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString() },
   ...overrides,
 });

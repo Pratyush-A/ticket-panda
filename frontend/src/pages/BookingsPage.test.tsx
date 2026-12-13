@@ -12,6 +12,8 @@ describe('my bookings page', () => {
     renderApp('/bookings', asha);
     const row = (await screen.findByText('TP-000042')).closest('li')!;
     expect(within(row).getByText('Rock Night')).toBeInTheDocument();
+    expect(within(row).getByText(/General/)).toBeInTheDocument();
+    expect(within(row).getByText(/Bengaluru/)).toBeInTheDocument();
     expect(within(row).getByText(/2 tickets/)).toBeInTheDocument();
     expect(within(row).getByText('₹1,000')).toBeInTheDocument();
     expect(within(row).getByText('Confirmed')).toBeInTheDocument();

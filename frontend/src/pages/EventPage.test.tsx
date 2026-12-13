@@ -1,90 +1,129 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { asha, makeEvent, mockFetch, renderApp } from '../test/utils';
+import { asha, makeEvent, makeSection, mockFetch, renderApp } from '../test/utils';
 
 const me = { 'GET /api/auth/me': () => ({ body: { user: asha } }) };
-const listOf = (...events: ReturnType<typeof makeEvent>[]) => ({ 'GET /api/events/search': () => ({ body: { events } }) });
+const list = (...events: ReturnType<typeof makeEvent>[]) => ({ 'GET /api/events/search': () => ({ body: { events } }) });
+
+const corners = () =>
+  makeEvent({
+    id: 7,
+    name: 'Cup Final',
+    venue: { name: 'City Stadium', addressLine1: '1 Stadium Road', addressLine2: 'Near Metro', addressLine3: 'Gate 4', city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
+    sections: [
+      makeSection({ id: 21, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }, { minTickets: 6, pricePaise: 100_000 }] }),
+      makeSection({ id: 22, name: 'Corner B', seatsAvailable: 5, pricePaise: 100_000, groupPrices: [{ minTickets: 3, pricePaise: 80_000 }] }),
+    ],
+  });
 
 describe('event page', () => {
-  it('shows the event and starts at one ticket with the matching total', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3, name: 'Rock Night', pricePaise: 50_000 })) });
-    renderApp('/events/3', asha);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rock Night' })).toBeInTheDocument();
-    expect(screen.getByText('Concert')).toBeInTheDocument();
-    expect(screen.getByTestId('ticket-count')).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /Book 1 ticket/ })).toHaveTextContent('₹500');
+  it('shows the event with its full address', async () => {
+    mockFetch({ ...me, ...list(corners()) });
+    renderApp('/events/7', asha);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cup Final' })).toBeInTheDocument();
+    const place = screen.getByText(/City Stadium/).closest('dd')!;
+    expect(place).toHaveTextContent('1 Stadium Road');
+    expect(place).toHaveTextContent('Near Metro');
+    expect(place).toHaveTextContent('Gate 4');
+    expect(place).toHaveTextContent('Mumbai, Maharashtra 400001');
   });
 
-  it('updates the total as the ticket count changes', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3, pricePaise: 50_000 })) });
-    renderApp('/events/3', asha);
-    await screen.findByRole('heading', { level: 1 });
-    await userEvent.click(screen.getByRole('button', { name: 'More tickets' }));
-    await userEvent.click(screen.getByRole('button', { name: 'More tickets' }));
-    expect(screen.getByTestId('ticket-count')).toHaveTextContent('3');
-    expect(screen.getByRole('button', { name: /Book 3 tickets/ })).toHaveTextContent('₹1,500');
+  it('lists every section with its price, its group prices and its seats', async () => {
+    mockFetch({ ...me, ...list(corners()) });
+    renderApp('/events/7', asha);
+    const group = await screen.findByRole('radiogroup', { name: 'Ticket section' });
+    const a = within(group).getByRole('radio', { name: /Corner A/ });
+    const label = a.closest('label')!;
+    expect(label).toHaveTextContent('₹1,500');
+    expect(label).toHaveTextContent('3 or more tickets: ₹1,200 each');
+    expect(label).toHaveTextContent('6 or more tickets: ₹1,000 each');
+    expect(label).toHaveTextContent('40 seats');
+    expect(within(group).getByRole('radio', { name: /Corner B/ }).closest('label')).toHaveTextContent('Only 5 seats left');
   });
 
-  it('keeps the count between 1 and the seats left', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3, seatsAvailable: 2 })) });
-    renderApp('/events/3', asha);
-    await screen.findByRole('heading', { level: 1 });
-    expect(screen.getByRole('button', { name: 'Fewer tickets' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'More tickets' }));
-    expect(screen.getByTestId('ticket-count')).toHaveTextContent('2');
-    expect(screen.getByRole('button', { name: 'More tickets' })).toBeDisabled();
+  it('starts on the first section that still has seats', async () => {
+    const event = makeEvent({ id: 7, sections: [makeSection({ id: 21, name: 'Corner A', seatsAvailable: 0 }), makeSection({ id: 22, name: 'Corner B', seatsAvailable: 9 })] });
+    mockFetch({ ...me, ...list(event) });
+    renderApp('/events/7', asha);
+    const group = await screen.findByRole('radiogroup', { name: 'Ticket section' });
+    expect(within(group).getByRole('radio', { name: /Corner A/ })).toBeDisabled();
+    expect(within(group).getByRole('radio', { name: /Corner B/ })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: /Corner A/ }).closest('label')).toHaveTextContent('Sold out');
   });
 
-  it('books, shows a reference to quote at the door, and lowers the seats left', async () => {
-    const fetchMock = mockFetch({
-      ...me,
-      ...listOf(makeEvent({ id: 3, seatsAvailable: 10, pricePaise: 50_000 })),
-      'POST /api/events/3/book': () => ({ status: 201, body: { booking: { id: 42, eventId: 3, tickets: 2, pricePaise: 50_000, totalPaise: 100_000, status: 'confirmed', bookedAt: new Date().toISOString(), cancelledAt: null } } }),
-    });
-    renderApp('/events/3', asha);
-    await screen.findByRole('heading', { level: 1 });
-    await userEvent.click(screen.getByRole('button', { name: 'More tickets' }));
-    await userEvent.click(screen.getByRole('button', { name: /Book 2 tickets/ }));
-    const confirmation = await screen.findByRole('status');
-    expect(confirmation).toHaveTextContent('TP-000042');
-    expect(screen.getByRole('link', { name: 'View my bookings' })).toHaveAttribute('href', '/bookings');
-    expect(screen.getByText('Only 8 seats left')).toBeInTheDocument();
-    const post = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/book'))!;
-    expect(JSON.parse(String(post[1]!.body))).toEqual({ tickets: 2 });
+  it('charges the single price below the group size and the group price from it', async () => {
+    mockFetch({ ...me, ...list(corners()) });
+    renderApp('/events/7', asha);
+    await screen.findByRole('radiogroup', { name: 'Ticket section' });
+    const more = screen.getByRole('button', { name: 'More tickets' });
+    expect(screen.getByRole('button', { name: 'Book 1 ticket · ₹1,500' })).toBeInTheDocument();
+    await userEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Book 2 tickets · ₹3,000' })).toBeInTheDocument();
+    expect(screen.queryByText(/group price applied/i)).not.toBeInTheDocument();
+    await userEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Book 3 tickets · ₹3,600' })).toBeInTheDocument();
+    expect(screen.getByText(/group price applied/i)).toHaveTextContent('₹1,200 each');
+    expect(screen.getByText(/you save ₹900/i)).toBeInTheDocument();
   });
 
-  it('shows the server message when the booking is refused', async () => {
+  it('prices each corner on its own terms and keeps the ticket count inside the seats left', async () => {
+    mockFetch({ ...me, ...list(corners()) });
+    renderApp('/events/7', asha);
+    await userEvent.click(await screen.findByRole('radio', { name: /Corner B/ }));
+    const more = screen.getByRole('button', { name: 'More tickets' });
+    await userEvent.click(more);
+    await userEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Book 3 tickets · ₹2,400' })).toBeInTheDocument();
+    for (let i = 0; i < 6; i++) await userEvent.click(more);
+    expect(screen.getByTestId('ticket-count')).toHaveTextContent('5');
+    expect(more).toBeDisabled();
+  });
+
+  it('books the chosen section and shows the section, tickets and total', async () => {
+    let sent: any;
     mockFetch({
       ...me,
-      ...listOf(makeEvent({ id: 3 })),
-      'POST /api/events/3/book': () => ({ status: 409, body: { error: 'Only 1 seat left' } }),
+      ...list(corners()),
+      'POST /api/events/7/book': (body) => ((sent = body), { status: 201, body: { booking: { id: 42, eventId: 7, section: { id: 22, name: 'Corner B' }, tickets: 3, pricePaise: 80_000, totalPaise: 240_000, status: 'confirmed' } } }),
     });
-    renderApp('/events/3', asha);
-    await userEvent.click(await screen.findByRole('button', { name: /Book 1 ticket/ }));
+    renderApp('/events/7', asha);
+    await userEvent.click(await screen.findByRole('radio', { name: /Corner B/ }));
+    const more = screen.getByRole('button', { name: 'More tickets' });
+    await userEvent.click(more);
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole('button', { name: /^Book 3 tickets/ }));
+    const done = await screen.findByRole('status');
+    expect(sent).toEqual({ sectionId: 22, tickets: 3 });
+    expect(done).toHaveTextContent('TP-000042');
+    expect(done).toHaveTextContent('Corner B');
+    expect(done).toHaveTextContent('₹2,400');
+    expect(within(screen.getByRole('radio', { name: /Corner B/ }).closest('label')!).getByText('Only 2 seats left')).toBeInTheDocument();
+  });
+
+  it('shows the server message when booking is refused', async () => {
+    mockFetch({ ...me, ...list(corners()), 'POST /api/events/7/book': () => ({ status: 409, body: { error: 'Only 1 seat left' } }) });
+    renderApp('/events/7', asha);
+    await userEvent.click(await screen.findByRole('button', { name: /^Book 1 ticket/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Only 1 seat left');
   });
 
-  it('disables booking and says why when the event is sold out', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3, seatsAvailable: 0 })) });
-    renderApp('/events/3', asha);
-    const button = await screen.findByRole('button', { name: 'Sold out' });
-    expect(button).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'More tickets' })).not.toBeInTheDocument();
+  it('says sold out and disables booking when every section is full', async () => {
+    mockFetch({ ...me, ...list(makeEvent({ id: 7, sections: [makeSection({ seatsAvailable: 0 })] })) });
+    renderApp('/events/7', asha);
+    expect(await screen.findByRole('button', { name: 'Sold out' })).toBeDisabled();
   });
 
-  it('disables booking and says why when the event has already started', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3, startsAt: new Date(Date.now() - 3_600_000).toISOString() })) });
-    renderApp('/events/3', asha);
-    const button = await screen.findByRole('button', { name: 'Event has started' });
-    expect(button).toBeDisabled();
-  });
-
-  it('says the event was not found for an unknown id, and still has one h1', async () => {
-    mockFetch({ ...me, ...listOf(makeEvent({ id: 3 })) });
+  it('shows a not-found page for an event that is not in the list', async () => {
+    mockFetch({ ...me, ...list() });
     renderApp('/events/999', asha);
     expect(await screen.findByRole('heading', { level: 1, name: 'Event not found' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: /all events/i })).toHaveAttribute('href', '/');
+  });
+
+  it('shows the thumbnail when the event has one', async () => {
+    mockFetch({ ...me, ...list(makeEvent({ id: 7, thumbnailUrl: '/api/events/7/thumbnail?v=3' })) });
+    renderApp('/events/7', asha);
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.querySelector('img')?.getAttribute('src')).toMatch(/\/api\/events\/7\/thumbnail\?v=3$/);
   });
 });

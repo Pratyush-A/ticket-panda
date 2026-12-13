@@ -1,16 +1,19 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { asha, makeEvent, mockFetch, renderApp } from '../test/utils';
+import { asha, makeEvent, makeSection, mockFetch, renderApp } from '../test/utils';
 
-const me = { 'GET /api/auth/me': () => ({ body: { user: asha } }) };
+const me = {
+  'GET /api/auth/me': () => ({ body: { user: asha } }),
+  'GET /api/events/filters': () => ({ body: { cities: ['Bengaluru', 'Mumbai'], states: ['Karnataka', 'Maharashtra'] } }),
+};
 
 describe('events page', () => {
   it('lists upcoming events as rows with readable details and a link to each', async () => {
     mockFetch({
       ...me,
       'GET /api/events/search': () => ({
-        body: { events: [makeEvent({ id: 5, name: 'Rock Night', category: 'concert', pricePaise: 50_000, seatsAvailable: 100 }), makeEvent({ id: 6, name: 'Tech Summit', category: 'conference', venue: 'Expo Hall', pricePaise: 12_345_600, seatsAvailable: 3 })] },
+        body: { events: [makeEvent({ id: 5, name: 'Rock Night', category: 'concert', sections: [makeSection({ pricePaise: 50_000, seatsAvailable: 100 })] }), makeEvent({ id: 6, name: 'Tech Summit', category: 'conference', sections: [makeSection({ id: 12, pricePaise: 12_345_600, seatsAvailable: 3 })] })] },
       }),
     });
     renderApp('/', asha);
@@ -19,6 +22,7 @@ describe('events page', () => {
     const rock = rockLink.closest('li')!;
     expect(within(rock).getByText('Concert')).toBeInTheDocument();
     expect(within(rock).getByText(/City Arena/)).toBeInTheDocument();
+    expect(within(rock).getByText(/Bengaluru/)).toBeInTheDocument();
     expect(within(rock).getByText('₹500')).toBeInTheDocument();
     expect(within(rock).getByText('100 seats')).toBeInTheDocument();
     expect(within(rock).getByText(/\d{1,2}:\d{2}/)).toBeInTheDocument();
@@ -30,7 +34,7 @@ describe('events page', () => {
   });
 
   it('marks a sold-out event as sold out', async () => {
-    mockFetch({ ...me, 'GET /api/events/search': () => ({ body: { events: [makeEvent({ seatsAvailable: 0 })] } }) });
+    mockFetch({ ...me, 'GET /api/events/search': () => ({ body: { events: [makeEvent({ sections: [makeSection({ seatsAvailable: 0 })] })] } }) });
     renderApp('/', asha);
     expect(await screen.findByText('Sold out')).toBeInTheDocument();
   });
@@ -49,6 +53,8 @@ describe('events page', () => {
     await screen.findByRole('link', { name: /Rock Night/ });
     await userEvent.type(screen.getByLabelText('Search by name'), 'rock');
     await userEvent.type(screen.getByLabelText('Venue'), 'arena');
+    await userEvent.selectOptions(screen.getByLabelText('State'), 'Karnataka');
+    await userEvent.selectOptions(screen.getByLabelText('City'), 'Bengaluru');
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'Concert');
     await userEvent.type(screen.getByLabelText('Lowest price (₹)'), '100');
     await userEvent.type(screen.getByLabelText('Highest price (₹)'), '2500.50');
@@ -59,11 +65,40 @@ describe('events page', () => {
     const params = new URL(String(searchCalls.at(-1)![0]), 'http://x').searchParams;
     expect(params.get('name')).toBe('rock');
     expect(params.get('venue')).toBe('arena');
+    expect(params.get('state')).toBe('Karnataka');
+    expect(params.get('city')).toBe('Bengaluru');
     expect(params.get('category')).toBe('concert');
     expect(params.get('minPrice')).toBe('10000');
     expect(params.get('maxPrice')).toBe('250050');
     expect(new Date(params.get('from')!).getTime()).toBeLessThan(new Date(params.get('to')!).getTime());
     expect(params.get('from')).toMatch(/^2026-12-(19|20)T/);
+  });
+
+  it('offers only the cities and states that have events, and starts with all of them', async () => {
+    mockFetch({ ...me, 'GET /api/events/search': () => ({ body: { events: [makeEvent()] } }) });
+    renderApp('/', asha);
+    await screen.findByRole('link', { name: /Rock Night/ });
+    const state = screen.getByLabelText('State');
+    expect(within(state).getAllByRole('option').map((o) => o.textContent)).toEqual(['All states', 'Karnataka', 'Maharashtra']);
+    expect(within(screen.getByLabelText('City')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All cities', 'Bengaluru', 'Mumbai']);
+  });
+
+  it('shows the cheapest price as a "From" price when an event has group prices', async () => {
+    mockFetch({
+      ...me,
+      'GET /api/events/search': () => ({ body: { events: [makeEvent({ sections: [makeSection({ pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 90_000 }] })] })] } }),
+    });
+    renderApp('/', asha);
+    const card = (await screen.findByRole('link', { name: /Rock Night/ })).closest('li')!;
+    expect(within(card).getByText('From')).toBeInTheDocument();
+    expect(within(card).getByText('₹900')).toBeInTheDocument();
+  });
+
+  it('shows the thumbnail of an event that has one, from the API address', async () => {
+    mockFetch({ ...me, 'GET /api/events/search': () => ({ body: { events: [makeEvent({ thumbnailUrl: '/api/events/1/thumbnail?v=5' })] } }) });
+    renderApp('/', asha);
+    const card = (await screen.findByRole('link', { name: /Rock Night/ })).closest('li')!;
+    expect(card.querySelector('img')?.getAttribute('src')).toMatch(/\/api\/events\/1\/thumbnail\?v=5$/);
   });
 
   it('shows a plain message and a Retry button when the list cannot load', async () => {
