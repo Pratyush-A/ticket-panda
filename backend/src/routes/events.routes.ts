@@ -79,7 +79,9 @@ export function eventsRoutes(events: EventsService, bookings: BookingsService, j
     try {
       const id = parseId(req.params.id);
       const { sectionId, tickets, seats } = parse(bookSchema, req.body);
-      res.status(201).json({ booking: await bookings.book(req.user!.id, id, sectionId, tickets, seats) });
+      const made = await bookings.book(req.user!.id, id, sectionId, tickets, seats);
+      // `booking` is the first line (the only one for a single section); `bookings` has every line.
+      res.status(201).json({ booking: made[0], bookings: made });
     } catch (e) { next(e); }
   });
 

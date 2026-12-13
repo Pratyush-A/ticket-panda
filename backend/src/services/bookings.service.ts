@@ -1,5 +1,5 @@
 import { HttpError } from '../common/errors.js';
-import type { AdminBookingRow, BookingListRow, BookingRow, BookingsRepo } from '../repositories/bookings.repo.js';
+import type { AdminBookingRow, BookingListRow, BookingRow, BookingsRepo, BookResult } from '../repositories/bookings.repo.js';
 
 export interface PublicBooking {
   id: number;
@@ -59,11 +59,23 @@ const toAdminItem = (b: AdminBookingRow): AdminBooking => ({
 export class BookingsService {
   constructor(private readonly bookings: BookingsRepo) {}
 
-  async book(userId: number, eventId: number, sectionId: number, tickets: number, seats?: string[]): Promise<PublicBooking> {
-    const result = await this.bookings.book(userId, eventId, sectionId, tickets, seats);
+  /**
+   * A booking request. With a section it is one booking line. A movie request with only seats makes one line per layer
+   * the seats are in, all or nothing.
+   */
+  async book(userId: number, eventId: number, sectionId: number | undefined, tickets: number | undefined, seats?: string[]): Promise<PublicBooking[]> {
+    if (sectionId === undefined) {
+      const result = await this.bookings.bookSeats(userId, eventId, seats ?? []);
+      if (result.kind !== 'ok') return this.refuse(result);
+      return result.bookings.map((b) => ({ ...toPublic(b.booking), section: { id: b.booking.section_id, name: b.sectionName } }));
+    }
+    const result = await this.bookings.book(userId, eventId, sectionId, tickets!, seats);
+    if (result.kind !== 'ok') return this.refuse(result);
+    return [{ ...toPublic(result.booking), section: { id: result.booking.section_id, name: result.sectionName } }];
+  }
+
+  private refuse(result: Exclude<BookResult, { kind: 'ok' }>): never {
     switch (result.kind) {
-      case 'ok':
-        return { ...toPublic(result.booking), section: { id: result.booking.section_id, name: result.sectionName } };
       case 'no_event':
         throw new HttpError(404, 'Event not found');
       case 'no_section':

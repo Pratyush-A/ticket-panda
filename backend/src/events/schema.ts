@@ -162,12 +162,20 @@ export const searchSchema = z.object({
   maxPrice: z.coerce.number().int().min(0).optional(),
 });
 
-export const bookSchema = z.object({
-  sectionId: z.number({ error: 'Choose a ticket section' }).int('Choose a ticket section').min(1, 'Choose a ticket section'),
-  tickets: z.number({ error: 'Tickets must be a whole number' }).int('Tickets must be a whole number').min(1, 'Book at least 1 ticket'),
-  // Movies only: the exact seats, such as ["A1", "A2"].
-  seats: z.array(z.string().regex(SEAT_NAME, 'A seat is a row letter A-O and a number 1-10, such as B7')).max(SEATS_PER_LAYER).optional(),
-});
+export const bookSchema = z
+  .object({
+    sectionId: z.number({ error: 'Choose a ticket section' }).int('Choose a ticket section').min(1, 'Choose a ticket section').optional(),
+    tickets: z.number({ error: 'Tickets must be a whole number' }).int('Tickets must be a whole number').min(1, 'Book at least 1 ticket').optional(),
+    // Movies only: the exact seats, such as ["A1", "F2"]. Without a sectionId they may come from several layers.
+    seats: z.array(z.string().regex(SEAT_NAME, 'A seat is a row letter A-O and a number 1-10, such as B7')).max(SEATS_PER_LAYER * LAYER_COUNT).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.sectionId === undefined) {
+      if (!b.seats?.length) ctx.addIssue({ code: 'custom', path: ['sectionId'], message: 'Choose a ticket section' });
+    } else if (b.tickets === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['tickets'], message: 'Tickets must be a whole number' });
+    }
+  });
 
 export type NewEvent = z.infer<typeof createEventSchema>;
 export type EventChanges = z.infer<typeof changeEventSchema>;
