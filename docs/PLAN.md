@@ -3,12 +3,12 @@
 Event ticket booking system for the Incubyte kata. Written before any code.
 
 ## Stack
-- Backend: Node 22, TypeScript, Express, PostgreSQL (Supabase in production, local Postgres in tests), Prisma, Vitest + Supertest.
+- Backend: Node 22, TypeScript, Express, PostgreSQL (Supabase in production, real Postgres in tests) via node-postgres with SQL migrations, Vitest + Supertest.
 - Frontend: React, TypeScript, Vite, Tailwind CSS, Vitest + Testing Library.
 - CI: GitHub Actions. API on Render, frontend on Vercel.
 
 ## Layers (backend)
-routes -> controllers (HTTP only) -> services (rules) -> repositories/Prisma (data). Services never touch `req`/`res`.
+routes (HTTP and validation) -> services (rules) -> repositories (SQL only). Services never touch `req`/`res`.
 
 ## Decisions the brief leaves open (owner: Pratyush)
 | Decision | Choice | Why |
