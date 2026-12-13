@@ -36,3 +36,12 @@ describe('formatStart', () => {
     expect(text).toMatch(/IST|GMT\+5:30/);
   });
 });
+
+import { formatReference } from './format';
+
+describe('formatReference', () => {
+  it('turns a booking id into a reference to quote at the door', () => {
+    expect(formatReference(7)).toBe('TP-000007');
+    expect(formatReference(123456)).toBe('TP-123456');
+  });
+});

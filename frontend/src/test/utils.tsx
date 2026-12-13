@@ -33,3 +33,15 @@ export function renderApp(route = '/', loggedInAs?: typeof asha | typeof boss) {
     </MemoryRouter>,
   );
 }
+
+export const makeEvent = (overrides: Partial<import('../api/types').EventItem> = {}): import('../api/types').EventItem => ({
+  id: 1,
+  code: 'ROCK-001',
+  name: 'Rock Night',
+  venue: 'City Arena',
+  category: 'concert',
+  startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+  pricePaise: 50_000,
+  seatsAvailable: 100,
+  ...overrides,
+});
