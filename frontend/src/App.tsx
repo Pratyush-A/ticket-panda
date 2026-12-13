@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import { RequireAdmin, RequireAuth } from './auth/guards';
 import { AppShell } from './components/AppShell';
+import AdminBookingsPage from './pages/AdminBookingsPage';
 import AdminPage from './pages/AdminPage';
 import AuthPage from './pages/AuthPage';
 import StaffLoginPage from './pages/StaffLoginPage';
@@ -24,6 +25,7 @@ export default function App() {
             <Route path="bookings" element={<BookingsPage />} />
             <Route element={<RequireAdmin />}>
               <Route path="admin" element={<AdminPage />} />
+              <Route path="admin/bookings" element={<AdminBookingsPage />} />
             </Route>
           </Route>
         </Route>

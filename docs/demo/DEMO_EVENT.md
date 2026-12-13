@@ -69,8 +69,11 @@ The event card shows **From ₹283.33**, the lowest per-ticket price anywhere in
 
 ## Things to try
 
+- As the admin, open **Bookings** in the menu to see every customer's bookings for your events: who booked, which
+  section, how many tickets, the total and the status, with totals that you can narrow to one event.
+
 - Filter the home screen by State = Maharashtra, City = Mumbai, or type `arena` in Venue.
-- Book 3 tickets in Corner B, open **My bookings**, and see the section and city on the ticket.
+- As a customer, book 3 tickets in Corner B, open **My bookings**, and see the section and city on the ticket.
 - Cancel the booking and see the seats return to Corner B only.
 - In Admin: **Edit** changes the venue, picture and prices (not seats or the code); **Add seats** asks which section.
 - Try a mistake: a group price above the single price, or a pincode of `12`. The error appears beside the box.

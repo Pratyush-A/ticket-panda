@@ -1,5 +1,5 @@
 import { api, API_URL } from './index';
-import type { Booking, BookingWithEvent, EventItem, GroupPrice, SearchFilters, User, Venue } from './types';
+import type { AdminBooking, Booking, BookingWithEvent, EventItem, GroupPrice, SearchFilters, User, Venue } from './types';
 
 interface AuthResponse {
   token: string;
@@ -33,6 +33,8 @@ export const thumbnailSrc = (event: Pick<EventItem, 'thumbnailUrl'>): string | u
 
 export const bookTickets = (eventId: number, sectionId: number, tickets: number) =>
   api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, { sectionId, tickets });
+/** Admin only: every customer's bookings. */
+export const adminBookings = () => api.request<{ bookings: AdminBooking[] }>('GET', '/api/bookings');
 export const myBookings = () => api.request<{ bookings: BookingWithEvent[] }>('GET', '/api/bookings/me');
 export const cancelBooking = (bookingId: number) => api.request<{ booking: Booking }>('POST', `/api/bookings/${bookingId}/cancel`);
 

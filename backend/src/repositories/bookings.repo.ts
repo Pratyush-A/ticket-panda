@@ -25,6 +25,17 @@ export interface BookingListRow extends BookingRow {
   can_cancel: boolean;
 }
 
+export interface AdminBookingRow extends BookingRow {
+  code: string;
+  name: string;
+  venue: string;
+  city: string;
+  state: string;
+  starts_at: Date;
+  section_name: string;
+  phone: string | null;
+}
+
 export type BookResult =
   | { kind: 'ok'; booking: BookingRow; sectionName: string }
   | { kind: 'no_event' }
@@ -140,6 +151,19 @@ export class BookingsRepo {
     } finally {
       client.release();
     }
+  }
+
+  /** Every booking of every customer, newest first, for the admin. */
+  async listAll(): Promise<AdminBookingRow[]> {
+    const { rows } = await this.db.query<AdminBookingRow>(
+      `SELECT b.*, e.code, e.name, e.venue, e.city, e.state, e.starts_at, s.name AS section_name, u.phone
+       FROM bookings b
+       JOIN events e ON e.id = b.event_id
+       JOIN event_sections s ON s.id = b.section_id
+       JOIN users u ON u.id = b.user_id
+       ORDER BY b.booked_at DESC, b.id DESC`,
+    );
+    return rows;
   }
 
   async listForUser(userId: number): Promise<BookingListRow[]> {

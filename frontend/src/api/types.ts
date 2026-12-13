@@ -65,6 +65,13 @@ export interface Booking {
   cancelledAt: string | null;
 }
 
+/** A booking as the admin sees it, with who made it. */
+export interface AdminBooking extends Booking {
+  section: { id: number; name: string };
+  event: { id: number; code: string; name: string; venue: string; city: string; state: string; startsAt: string };
+  customer: { id: number; phone: string | null };
+}
+
 export interface BookingWithEvent extends Booking {
   /** The server decides this, so the screen never guesses from its own clock. */
   canCancel: boolean;

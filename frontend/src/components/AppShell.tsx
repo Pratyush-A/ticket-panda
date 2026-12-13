@@ -17,11 +17,18 @@ interface Tab {
  */
 export function AppShell() {
   const { user, logout } = useAuth();
-  const tabs: Tab[] = [
-    { to: '/', label: 'Events', icon: 'search' },
-    { to: '/bookings', label: 'My bookings', icon: 'ticket' },
-    ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Admin', icon: 'settings' } satisfies Tab] : []),
-  ];
+  // An admin does not book tickets, so they get the bookings of their events instead of "My bookings".
+  const admin = user?.role === 'ADMIN';
+  const tabs: Tab[] = admin
+    ? [
+        { to: '/', label: 'Events', icon: 'search' },
+        { to: '/admin/bookings', label: 'Bookings', icon: 'ticket' },
+        { to: '/admin', label: 'Admin', icon: 'settings' },
+      ]
+    : [
+        { to: '/', label: 'Events', icon: 'search' },
+        { to: '/bookings', label: 'My bookings', icon: 'ticket' },
+      ];
 
   return (
     <div className="min-h-dvh pb-24 sm:pb-10">
@@ -44,7 +51,7 @@ export function AppShell() {
                 <li key={t.to} className="max-sm:flex-1">
                   <NavLink
                     to={t.to}
-                    end={t.to === '/'}
+                    end={t.to === '/' || t.to === '/admin'}
                     className={({ isActive }) =>
                       `relative flex items-center font-medium max-sm:min-h-16 max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:text-sm sm:inline-flex sm:min-h-11 sm:border-b-2 sm:px-3 ${
                         isActive ? 'text-ink sm:border-pine' : 'text-muted hover:text-ink sm:border-transparent sm:text-ink-2'

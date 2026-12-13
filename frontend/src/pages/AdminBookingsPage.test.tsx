@@ -7,6 +7,7 @@ import { asha, boss, makeEvent, mockFetch, renderApp } from '../test/utils';
 const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
 const row = (overrides: Partial<AdminBooking> = {}): AdminBooking => ({
   id: 42,
+  eventId: 7,
   status: 'confirmed',
   tickets: 2,
   pricePaise: 150_000,
@@ -71,7 +72,7 @@ describe('admin bookings', () => {
       ...adminMe,
       ...bookings(
         row({ id: 3, tickets: 3, totalPaise: 330_000 }),
-        row({ id: 2, tickets: 1, totalPaise: 50_000, event: { id: 8, code: 'TP-00008-QQQ', name: 'Jazz Evening', venue: 'Blue Room', city: 'Kolkata', state: 'West Bengal', startsAt: soon } }),
+        row({ id: 2, tickets: 1, totalPaise: 50_000, eventId: 8, event: { id: 8, code: 'TP-00008-QQQ', name: 'Jazz Evening', venue: 'Blue Room', city: 'Kolkata', state: 'West Bengal', startsAt: soon } }),
       ),
     });
     renderApp('/admin/bookings', boss);

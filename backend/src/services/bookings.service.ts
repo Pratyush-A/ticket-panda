@@ -1,5 +1,5 @@
 import { HttpError } from '../common/errors.js';
-import type { BookingListRow, BookingRow, BookingsRepo } from '../repositories/bookings.repo.js';
+import type { AdminBookingRow, BookingListRow, BookingRow, BookingsRepo } from '../repositories/bookings.repo.js';
 
 export interface PublicBooking {
   id: number;
@@ -39,6 +39,20 @@ const toListItem = (b: BookingListRow): BookingWithEvent => ({
   event: { id: b.event_id, code: b.code, name: b.name, venue: b.venue, city: b.city, state: b.state, startsAt: b.starts_at.toISOString() },
 });
 
+/** A booking as the admin sees it: with the customer's phone number and the event it belongs to. */
+export interface AdminBooking extends PublicBooking {
+  section: { id: number; name: string };
+  event: { id: number; code: string; name: string; venue: string; city: string; state: string; startsAt: string };
+  customer: { id: number; phone: string | null };
+}
+
+const toAdminItem = (b: AdminBookingRow): AdminBooking => ({
+  ...toPublic(b),
+  section: { id: b.section_id, name: b.section_name },
+  event: { id: b.event_id, code: b.code, name: b.name, venue: b.venue, city: b.city, state: b.state, startsAt: b.starts_at.toISOString() },
+  customer: { id: b.user_id, phone: b.phone },
+});
+
 export class BookingsService {
   constructor(private readonly bookings: BookingsRepo) {}
 
@@ -75,6 +89,10 @@ export class BookingsService {
       case 'started':
         throw new HttpError(409, 'This event has started, so the booking can no longer be cancelled');
     }
+  }
+
+  async all(): Promise<AdminBooking[]> {
+    return (await this.bookings.listAll()).map(toAdminItem);
   }
 
   async mine(userId: number): Promise<BookingWithEvent[]> {
