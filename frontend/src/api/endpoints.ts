@@ -1,5 +1,5 @@
-import { api } from './index';
-import type { Booking, BookingWithEvent, EventItem, SearchFilters, User } from './types';
+import { api, API_URL } from './index';
+import type { Booking, BookingWithEvent, EventItem, GroupPrice, SearchFilters, User, Venue } from './types';
 
 interface AuthResponse {
   token: string;
@@ -25,22 +25,41 @@ export function searchEvents(filters: SearchFilters) {
   return api.request<{ events: EventItem[] }>('GET', `/api/events/search${query ? `?${query}` : ''}`);
 }
 
-export const bookTickets = (eventId: number, tickets: number) =>
-  api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, { tickets });
+/** The cities and states that have upcoming events, for the filter lists. */
+export const filterOptions = () => api.request<{ cities: string[]; states: string[] }>('GET', '/api/events/filters');
+
+/** The full address of a thumbnail, or undefined when the event has none. */
+export const thumbnailSrc = (event: Pick<EventItem, 'thumbnailUrl'>): string | undefined => (event.thumbnailUrl ? `${API_URL}${event.thumbnailUrl}` : undefined);
+
+export const bookTickets = (eventId: number, sectionId: number, tickets: number) =>
+  api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, { sectionId, tickets });
 export const myBookings = () => api.request<{ bookings: BookingWithEvent[] }>('GET', '/api/bookings/me');
 export const cancelBooking = (bookingId: number) => api.request<{ booking: Booking }>('POST', `/api/bookings/${bookingId}/cancel`);
 
-export interface EventInput {
-  code: string;
+export interface NewSection {
   name: string;
-  venue: string;
+  seats: number;
+  pricePaise: number;
+  groupPrices: GroupPrice[];
+}
+export interface NewEvent {
+  name: string;
   category: string;
   startsAt: string;
-  pricePaise: number;
-  seatsAvailable: number;
+  venue: Venue;
+  sections: NewSection[];
+  thumbnail?: string;
 }
-export const createEvent = (input: EventInput) => api.request<{ event: EventItem }>('POST', '/api/events', input);
-export const updateEvent = (id: number, input: Partial<Omit<EventInput, 'seatsAvailable'>>) =>
-  api.request<{ event: EventItem }>('PUT', `/api/events/${id}`, input);
+export interface EventChanges {
+  name?: string;
+  category?: string;
+  startsAt?: string;
+  venue?: Venue;
+  sections?: { id: number; pricePaise: number; groupPrices: GroupPrice[] }[];
+  /** A data address to replace the picture, or null to remove it. */
+  thumbnail?: string | null;
+}
+export const createEvent = (input: NewEvent) => api.request<{ event: EventItem }>('POST', '/api/events', input);
+export const updateEvent = (id: number, input: EventChanges) => api.request<{ event: EventItem }>('PUT', `/api/events/${id}`, input);
 export const deleteEvent = (id: number) => api.request<void>('DELETE', `/api/events/${id}`);
-export const addSeats = (id: number, seats: number) => api.request<{ event: EventItem }>('POST', `/api/events/${id}/add-seats`, { seats });
+export const addSeats = (id: number, sectionId: number, seats: number) => api.request<{ event: EventItem }>('POST', `/api/events/${id}/add-seats`, { sectionId, seats });

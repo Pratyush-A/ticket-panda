@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { bookTickets, searchEvents } from '../api/endpoints';
-import type { Booking, EventItem } from '../api/types';
+import { bookTickets, searchEvents, thumbnailSrc } from '../api/endpoints';
+import type { Booking, EventItem, Section } from '../api/types';
 import { TicketStepper } from '../components/TicketStepper';
 import { categoryLabel, formatPaise, formatReference, formatStart, seatsLabel } from '../lib/format';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Icon } from '../ui/Icon';
+import { unitPrice } from '../lib/pricing';
 import { Poster } from '../ui/Poster';
 
 export default function EventPage() {
@@ -14,6 +15,7 @@ export default function EventPage() {
   const [event, setEvent] = useState<EventItem | null | undefined>(undefined); // undefined = loading, null = not found
   const [loadError, setLoadError] = useState('');
   const [tickets, setTickets] = useState(1);
+  const [chosen, setChosen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [booked, setBooked] = useState<Booking | null>(null);
@@ -40,18 +42,28 @@ export default function EventPage() {
 
   const started = new Date(event.startsAt).getTime() <= Date.now();
   const soldOut = event.seatsAvailable <= 0;
-  const count = Math.min(Math.max(tickets, 1), Math.max(event.seatsAvailable, 1));
-  const total = formatPaise(event.pricePaise * count);
+  // Until the person picks, start on the first section that still has seats.
+  const section: Section | undefined = event.sections.find((x) => x.id === chosen) ?? event.sections.find((x) => x.seatsAvailable > 0) ?? event.sections[0];
+  const count = section ? Math.min(Math.max(tickets, 1), Math.max(section.seatsAvailable, 1)) : 1;
+  const unit = section ? unitPrice(section, count) : 0;
+  const grouped = section !== undefined && unit < section.pricePaise;
+  const total = formatPaise(unit * count);
+  const saving = section ? (section.pricePaise - unit) * count : 0;
+  const { venue } = event;
 
   async function book() {
-    if (!event) return;
+    if (!event || !section) return;
     setBusy(true);
     setMessage('');
     setBooked(null);
     try {
-      const { booking } = await bookTickets(event.id, count);
+      const { booking } = await bookTickets(event.id, section.id, count);
       setBooked(booking);
-      setEvent({ ...event, seatsAvailable: event.seatsAvailable - booking.tickets });
+      setEvent({
+        ...event,
+        seatsAvailable: event.seatsAvailable - booking.tickets,
+        sections: event.sections.map((x) => (x.id === section.id ? { ...x, seatsAvailable: x.seatsAvailable - booking.tickets } : x)),
+      });
       setTickets(1);
     } catch (e) {
       setMessage((e as Error).message);
@@ -65,7 +77,7 @@ export default function EventPage() {
   return (
     <article className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-10">
       <div className="md:sticky md:top-24 md:self-start">
-        <Poster event={event} aspect="aspect-[4/3] md:aspect-[4/5]" className="rounded-2xl ring-1 ring-line" />
+        <Poster event={{ ...event, imageUrl: thumbnailSrc(event) }} aspect="aspect-[4/3] md:aspect-[4/5]" className="rounded-2xl ring-1 ring-line" />
       </div>
 
       <div>
@@ -83,12 +95,24 @@ export default function EventPage() {
           <div className="flex items-start gap-3 py-3">
             <Icon name="pin" className="mt-0.5 shrink-0 text-sky" />
             <dt className="sr-only">Venue</dt>
-            <dd>{event.venue}</dd>
+            <dd>
+              <span className="font-medium">{venue.name}</span>
+              {[venue.addressLine1, venue.addressLine2, venue.addressLine3].filter(Boolean).map((line) => (
+                <span key={line} className="block text-ink-2">
+                  {line}
+                </span>
+              ))}
+              <span className="block text-ink-2">
+                {venue.city}, {venue.state} {venue.pincode}
+              </span>
+            </dd>
           </div>
           <div className="flex items-start gap-3 py-3">
             <Icon name="ticket" className="mt-0.5 shrink-0 text-sky" />
             <dt className="sr-only">Price</dt>
-            <dd>{formatPaise(event.pricePaise)} per ticket</dd>
+            <dd>
+              From {formatPaise(event.fromPaise)} per ticket
+            </dd>
           </div>
           <div className="flex items-start gap-3 py-3">
             <Icon name="user" className="mt-0.5 shrink-0 text-sky" />
@@ -98,16 +122,43 @@ export default function EventPage() {
         </dl>
 
         <div className="mt-6 rounded-2xl bg-card p-5 ring-1 ring-line sm:p-6">
-          <div className="flex items-baseline justify-between gap-4">
-            <p className="text-2xl font-semibold tabular-nums">
-              {formatPaise(event.pricePaise)} <span className="text-base font-normal text-ink-2">per ticket</span>
-            </p>
-          </div>
+          <fieldset className="min-w-0">
+            <legend className="sr-only">Ticket section</legend>
+            <div role="radiogroup" aria-label="Ticket section" className="space-y-2">
+              {event.sections.map((x) => {
+                const full = x.seatsAvailable <= 0;
+                return (
+                  <label key={x.id} className={`block rounded-xl p-4 ring-1 ${section?.id === x.id ? 'bg-raised ring-2 ring-ink' : 'ring-line'} ${full ? 'opacity-60' : 'cursor-pointer'}`}>
+                    <span className="flex items-start gap-3">
+                      <input type="radio" name="section" className="mt-1.5" checked={section?.id === x.id} disabled={full || started} onChange={() => { setChosen(x.id); setTickets(1); }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="font-semibold">{x.name}</span>
+                          <span className="font-semibold tabular-nums">{formatPaise(x.pricePaise)}</span>
+                        </span>
+                        {[...x.groupPrices].sort((a, b) => a.minTickets - b.minTickets).map((g) => (
+                          <span key={g.minTickets} className="block text-sm text-ink-2">
+                            {g.minTickets} or more tickets: {formatPaise(g.pricePaise)} each
+                          </span>
+                        ))}
+                        <span className={`block text-sm ${x.seatsAvailable <= 10 ? 'font-medium text-danger' : 'text-muted'}`}>{seatsLabel(x.seatsAvailable)}</span>
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
           {!soldOut && !started && (
             <div className="mt-5 flex items-center justify-between gap-4">
               <p className="text-[15px] font-medium">Tickets</p>
-              <TicketStepper value={count} max={event.seatsAvailable} onChange={setTickets} />
+              <TicketStepper value={count} max={section?.seatsAvailable ?? 1} onChange={setTickets} />
             </div>
+          )}
+          {grouped && !soldOut && !started && (
+            <p className="mt-3 text-sm text-pine">
+              Group price applied: {formatPaise(unit)} each. You save {formatPaise(saving)}.
+            </p>
           )}
           <Button onClick={() => void book()} disabled={soldOut || started} busy={busy} busyLabel="Booking…" className="mt-5 w-full">
             {bookLabel}
@@ -126,7 +177,7 @@ export default function EventPage() {
               You're booked.
             </p>
             <p className="mt-1">
-              Reference <span className="font-print font-semibold">{formatReference(booked.id)}</span>, {booked.tickets} ticket{booked.tickets === 1 ? '' : 's'}, {formatPaise(booked.totalPaise)}
+              Reference <span className="font-print font-semibold">{formatReference(booked.id)}</span>, {booked.section.name}, {booked.tickets} ticket{booked.tickets === 1 ? '' : 's'}, {formatPaise(booked.totalPaise)}
             </p>
             <Link to="/bookings" className="btn-line mt-3">
               View my bookings

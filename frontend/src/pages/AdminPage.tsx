@@ -45,11 +45,11 @@ export default function AdminPage() {
                   <p className="font-print text-sm tracking-wide text-muted">{event.code}</p>
                   <h2 className="text-lg font-semibold">{event.name}</h2>
                   <p className="text-ink-2">
-                    {categoryLabel(event.category)}, {event.venue}
+                    {categoryLabel(event.category)}, {event.venue.name}, {event.venue.city}, {event.venue.state}
                   </p>
                   <p className="text-ink-2">{formatStart(event.startsAt)}</p>
                   <p className="text-muted">
-                    <span className="font-semibold tabular-nums text-ink">{formatPaise(event.pricePaise)}</span>, <span>{seatsLabel(event.seatsAvailable)}</span>
+                    From <span className="font-semibold tabular-nums text-ink">{formatPaise(event.fromPaise)}</span>, {event.sections.length} section{event.sections.length === 1 ? '' : 's'}, <span>{seatsLabel(event.seatsAvailable)}</span>
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

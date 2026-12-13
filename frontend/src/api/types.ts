@@ -9,20 +9,52 @@ export interface User {
   role: Role;
 }
 
+export interface Venue {
+  name: string;
+  addressLine1: string;
+  addressLine2: string;
+  addressLine3: string;
+  city: string;
+  state: string;
+  pincode: string;
+}
+
+/** Buying at least `minTickets` in one booking costs `pricePaise` per ticket. */
+export interface GroupPrice {
+  minTickets: number;
+  pricePaise: number;
+}
+
+/** A part of the venue sold on its own terms, such as Corner A: its own seats, price and group prices. */
+export interface Section {
+  id: number;
+  name: string;
+  seatsAvailable: number;
+  pricePaise: number;
+  groupPrices: GroupPrice[];
+}
+
 export interface EventItem {
   id: number;
+  /** Made by the server; never typed. */
   code: string;
   name: string;
-  venue: string;
   category: string;
   startsAt: string;
-  pricePaise: number;
+  venue: Venue;
+  /** A path on the API, or null when the admin added no picture. */
+  thumbnailUrl: string | null;
+  /** The cheapest price per ticket anywhere in the event, group prices included. */
+  fromPaise: number;
+  /** Seats left across all sections. */
   seatsAvailable: number;
+  sections: Section[];
 }
 
 export interface Booking {
   id: number;
   eventId: number;
+  section: { id: number; name?: string };
   tickets: number;
   pricePaise: number;
   totalPaise: number;
@@ -34,12 +66,15 @@ export interface Booking {
 export interface BookingWithEvent extends Booking {
   /** The server decides this, so the screen never guesses from its own clock. */
   canCancel: boolean;
-  event: { id: number; code: string; name: string; venue: string; startsAt: string };
+  section: { id: number; name: string };
+  event: { id: number; code: string; name: string; venue: string; city: string; state: string; startsAt: string };
 }
 
 export interface SearchFilters {
   name?: string;
   venue?: string;
+  city?: string;
+  state?: string;
   category?: string;
   from?: string;
   to?: string;

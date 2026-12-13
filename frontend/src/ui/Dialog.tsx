@@ -4,6 +4,8 @@ import { Icon } from './Icon';
 interface DialogProps {
   title: string;
   onClose: () => void;
+  /** A wider panel, for long forms. */
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -14,7 +16,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * area close it, and focus returns to the button that opened it. On phones it is a sheet that rises
  * from the bottom edge; on wider screens it settles in at the centre.
  */
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({ title, onClose, wide = false, children }: DialogProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);

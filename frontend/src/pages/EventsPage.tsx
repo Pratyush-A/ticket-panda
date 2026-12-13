@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { searchEvents } from '../api/endpoints';
+import { filterOptions, searchEvents } from '../api/endpoints';
 import type { EventItem, SearchFilters } from '../api/types';
 import { CATEGORIES, categoryLabel } from '../lib/format';
 import { Button } from '../ui/Button';
@@ -10,7 +10,7 @@ import { Icon } from '../ui/Icon';
 import { typePosterIds } from '../lib/posters';
 import { Select } from '../ui/Select';
 
-const EMPTY = { name: '', venue: '', category: '', minRupees: '', maxRupees: '', from: '', to: '' };
+const EMPTY = { name: '', venue: '', city: '', state: '', category: '', minRupees: '', maxRupees: '', from: '', to: '' };
 type FormValues = typeof EMPTY;
 
 const toPaise = (rupees: string) => (rupees.trim() === '' || Number.isNaN(Number(rupees)) ? '' : Math.round(Number(rupees) * 100));
@@ -20,6 +20,8 @@ function toFilters(v: FormValues): SearchFilters {
   return {
     name: v.name,
     venue: v.venue,
+    city: v.city,
+    state: v.state,
     category: v.category,
     minPrice: toPaise(v.minRupees),
     maxPrice: toPaise(v.maxRupees),
@@ -32,6 +34,7 @@ export default function EventsPage() {
   const [values, setValues] = useState<FormValues>(EMPTY);
   const [events, setEvents] = useState<EventItem[] | null>(null);
   const [error, setError] = useState('');
+  const [places, setPlaces] = useState<{ cities: string[]; states: string[] }>({ cities: [], states: [] });
 
   const load = useCallback(async (v: FormValues) => {
     setEvents(null);
@@ -45,6 +48,10 @@ export default function EventsPage() {
 
   useEffect(() => {
     void load(EMPTY);
+    // The lists are a convenience; if they cannot load, the filters stay empty and search still works.
+    filterOptions()
+      .then(setPlaces)
+      .catch(() => undefined);
   }, [load]);
 
   const set = (key: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues({ ...values, [key]: e.target.value });
@@ -78,10 +85,14 @@ export default function EventsPage() {
             Search
           </Button>
         </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Select label="State" value={values.state} onChange={set('state')} options={[{ value: '', label: 'All states' }, ...places.states.map((x) => ({ value: x, label: x }))]} />
+          <Select label="City" value={values.city} onChange={set('city')} options={[{ value: '', label: 'All cities' }, ...places.cities.map((x) => ({ value: x, label: x }))]} />
+          <Field label="Venue" name="venue" value={values.venue} onChange={set('venue')} />
+        </div>
         <details>
           <summary className="chip cursor-pointer list-none [&::-webkit-details-marker]:hidden">More filters</summary>
           <div className="grid gap-3 pt-4 sm:grid-cols-2">
-            <Field label="Venue" name="venue" value={values.venue} onChange={set('venue')} />
             <Select
               label="Category"
               value={values.category}
