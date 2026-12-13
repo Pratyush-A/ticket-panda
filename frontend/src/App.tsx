@@ -4,6 +4,7 @@ import { RequireAdmin, RequireAuth } from './auth/guards';
 import { AppShell } from './components/AppShell';
 import AdminPage from './pages/AdminPage';
 import AuthPage from './pages/AuthPage';
+import StaffLoginPage from './pages/StaffLoginPage';
 import BookingsPage from './pages/BookingsPage';
 import EventPage from './pages/EventPage';
 import EventsPage from './pages/EventsPage';
@@ -15,6 +16,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/login/staff" element={<StaffLoginPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<EventsPage />} />

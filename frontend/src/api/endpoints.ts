@@ -6,9 +6,13 @@ interface AuthResponse {
   user: User;
 }
 
+/** Password login, for staff only. */
 export const login = (email: string, password: string) => api.request<AuthResponse>('POST', '/api/auth/login', { email, password });
-export const register = (name: string, email: string, password: string) =>
-  api.request<AuthResponse>('POST', '/api/auth/register', { name, email, password });
+export type Purpose = 'signup' | 'login';
+/** Asks for a one-time code on WhatsApp. The server answers the same for a number with no account when logging in. */
+export const requestCode = (purpose: Purpose, phone: string, name?: string) =>
+  api.request<{ sent: true; expiresInSeconds: number; resendAfterSeconds: number }>('POST', '/api/auth/otp/request', name === undefined ? { purpose, phone } : { purpose, phone, name });
+export const verifyCode = (purpose: Purpose, phone: string, code: string) => api.request<AuthResponse>('POST', '/api/auth/otp/verify', { purpose, phone, code });
 export const me = () => api.request<{ user: User }>('GET', '/api/auth/me');
 
 /** Only filters that have a value are sent, so an empty box never narrows the search. */

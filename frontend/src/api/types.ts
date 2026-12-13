@@ -3,7 +3,9 @@ export type Role = 'USER' | 'ADMIN';
 export interface User {
   id: number;
   name: string;
-  email: string;
+  /** Customers have a phone number, staff have an email. */
+  email: string | null;
+  phone: string | null;
   role: Role;
 }
 

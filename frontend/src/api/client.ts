@@ -4,6 +4,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly fields: Record<string, string> = {},
+    /** On a 429, how many seconds the server says to wait. */
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -45,7 +47,7 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized }: ApiClient
 
       // A 401 on login means a wrong password, not an expired session, so only log out when we held a token.
       if (response.status === 401 && token) onUnauthorized?.();
-      throw new ApiError(response.status, data.error ?? 'Something went wrong. Please try again.', data.fields);
+      throw new ApiError(response.status, data.error ?? 'Something went wrong. Please try again.', data.fields, data.retryAfterSeconds);
     },
   };
 }
