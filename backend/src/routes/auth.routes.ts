@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError } from '../common/errors.js';
+import { parse } from '../common/validate.js';
 import type { AuthService } from '../services/auth.service.js';
 import { authenticate } from '../middleware/authenticate.js';
 
@@ -10,15 +10,6 @@ const registerSchema = z.object({
   password: z.string().min(8, 'Use at least 8 characters').max(200),
 });
 const loginSchema = z.object({ email: z.string().trim().min(1), password: z.string().min(1) });
-
-/** Validates a body and reports problems per field, so the UI can show them next to the input. */
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
-  const result = schema.safeParse(body);
-  if (result.success) return result.data;
-  const fields: Record<string, string> = {};
-  for (const issue of result.error.issues) fields[String(issue.path[0])] ??= issue.message;
-  throw new HttpError(400, 'Please fix the highlighted fields', fields);
-}
 
 export function authRoutes(auth: AuthService, jwtSecret: string): Router {
   const router = Router();
