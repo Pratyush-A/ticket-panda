@@ -8,7 +8,14 @@ import path from 'node:path';
  * already set and we use it. Otherwise we start a throwaway Postgres so `npm test` works anywhere.
  */
 export default async function setup() {
-  if (process.env.DATABASE_URL) return undefined;
+  if (process.env.DATABASE_URL) {
+    // The tests empty tables on every run, so they must never touch a hosted database such as Supabase.
+    const host = new URL(process.env.DATABASE_URL).hostname;
+    if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
+      throw new Error(`Refusing to run tests against ${host}: tests wipe tables. Unset DATABASE_URL to use a throwaway local database.`);
+    }
+    return undefined;
+  }
 
   const dir = mkdtempSync(path.join(tmpdir(), 'ticketpanda-pg-'));
   const port = 54329;
