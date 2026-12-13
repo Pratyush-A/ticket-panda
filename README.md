@@ -2,8 +2,9 @@
 
 An event ticket booking app. Customers browse upcoming events, sign in with a one-time code and book tickets. For movies they pick exact seats, in a seat grid or in a 3D view of the hall. Staff add and manage events and see every booking.
 
-- Live app: https://ticket-panda.vercel.app
-- Live API: https://ticketpanda-api.onrender.com (free plan: the first request after a quiet spell can take about a minute while it wakes up)
+- Live app (main link for reviewers): https://ticketpanda.heypratyush.me
+- Same frontend on Vercel: https://ticket-panda.vercel.app
+- Live API (the backend the app above talks to): https://ticketpanda-api.onrender.com (free plan: the first request after a quiet spell can take about a minute while it wakes up)
 - Code: https://github.com/Pratyush-A/ticket-panda
 
 ## What it does
