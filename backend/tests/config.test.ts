@@ -6,6 +6,8 @@ const goodProduction = {
   DATABASE_URL: 'postgresql://user:pw@db.example.com:5432/postgres',
   JWT_SECRET: 'f3a9c1d7b2e44a6f8c0d5e1b7a93c2d4e6f80b1a',
   CORS_ORIGINS: 'https://ticketpanda.vercel.app',
+  OTP_URL: 'https://connect.example.com/api/otp/v1/abc123/send',
+  OTP_KEY: 'tfotp_live_testtesttesttesttest',
 } satisfies NodeJS.ProcessEnv;
 
 describe('loadConfig in production', () => {
@@ -33,6 +35,29 @@ describe('loadConfig in production', () => {
 
   it('lets a demo switch that is off through', () => {
     expect(() => loadConfig({ ...goodProduction, DEMO_MODE: 'false' })).not.toThrow();
+  });
+});
+
+describe('loadConfig OTP settings in production', () => {
+  it('reads the OTP service address and key', () => {
+    const config = loadConfig(goodProduction);
+    expect(config.otpUrl).toBe(goodProduction.OTP_URL);
+    expect(config.otpKey).toBe(goodProduction.OTP_KEY);
+  });
+
+  it('trims a stray space or newline pasted into the dashboard', () => {
+    const config = loadConfig({ ...goodProduction, OTP_URL: ` ${goodProduction.OTP_URL}\n`, OTP_KEY: `${goodProduction.OTP_KEY} ` });
+    expect(config.otpUrl).toBe(goodProduction.OTP_URL);
+    expect(config.otpKey).toBe(goodProduction.OTP_KEY);
+  });
+
+  it('refuses to start without the OTP address or key, because nobody could log in', () => {
+    expect(() => loadConfig({ ...goodProduction, OTP_URL: '' })).toThrow(/OTP_URL/);
+    expect(() => loadConfig({ ...goodProduction, OTP_KEY: '' })).toThrow(/OTP_KEY/);
+  });
+
+  it('refuses an OTP address that is not https', () => {
+    expect(() => loadConfig({ ...goodProduction, OTP_URL: 'http://connect.example.com/api/otp/v1/abc123/send' })).toThrow(/OTP_URL.*https/);
   });
 });
 

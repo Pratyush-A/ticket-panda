@@ -2,9 +2,10 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp, type TestApp } from './helpers/test-app.js';
 
-const valid = { name: 'Asha Rao', email: 'asha@example.com', password: 'correct-horse-9' };
+const PHONE = '+91 98765-43210';
+const DIGITS = '919876543210';
 
-describe('auth', () => {
+describe('passwordless customer auth', () => {
   let t: TestApp;
   beforeEach(async () => {
     if (t) await t.close();
@@ -12,63 +13,246 @@ describe('auth', () => {
   });
   afterAll(() => t.close());
 
-  describe('POST /api/auth/register', () => {
-    it('creates a user and returns a token, never the password or its hash', async () => {
-      const res = await request(t.app).post('/api/auth/register').send(valid);
-      expect(res.status).toBe(201);
-      expect(res.body.token).toEqual(expect.any(String));
-      expect(res.body.user).toMatchObject({ name: 'Asha Rao', email: 'asha@example.com', role: 'USER' });
-      expect(JSON.stringify(res.body)).not.toMatch(/password|hash/i);
+  const requestCode = (body: Record<string, unknown>) => request(t.app).post('/api/auth/otp/request').send(body);
+  const verify = (body: Record<string, unknown>) => request(t.app).post('/api/auth/otp/verify').send(body);
+  /** Moves every code for the number back in time, as if that long had passed. */
+  const age = (seconds: number) => t.db.query(`UPDATE otp_codes SET created_at = created_at - make_interval(secs => $1)`, [seconds]);
+
+  async function signUp(name = 'Asha Rao', phone = PHONE) {
+    await requestCode({ purpose: 'signup', phone, name });
+    return verify({ purpose: 'signup', phone, code: t.sender.last.code });
+  }
+
+  describe('asking for a code', () => {
+    it('sends a 6-digit code to the number in WhatsApp form, and never returns it', async () => {
+      const res = await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha Rao' });
+      expect(res.status).toBe(202);
+      expect(t.sender.last.phone).toBe(DIGITS);
+      expect(t.sender.last.code).toMatch(/^\d{6}$/);
+      expect(res.body).toMatchObject({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
+      expect(JSON.stringify(res.body)).not.toContain(t.sender.last.code);
     });
 
-    it('rejects an email that already exists, whatever its letter case', async () => {
-      await request(t.app).post('/api/auth/register').send(valid);
-      const res = await request(t.app).post('/api/auth/register').send({ ...valid, email: 'ASHA@Example.com' });
-      expect(res.status).toBe(409);
-      expect(res.body.error).toMatch(/already/i);
+    it('stores only a hash of the code', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha Rao' });
+      const { rows } = await t.db.query('SELECT code_hash FROM otp_codes');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].code_hash).not.toContain(t.sender.last.code);
+      expect(rows[0].code_hash).toMatch(/^[0-9a-f]{64}$/);
     });
 
     it.each([
-      ['a bad email', { ...valid, email: 'not-an-email' }, 'email'],
-      ['a password under 8 characters', { ...valid, password: 'short' }, 'password'],
-      ['a missing name', { email: valid.email, password: valid.password }, 'name'],
-    ])('rejects %s with a message about the field', async (_label, body, field) => {
-      const res = await request(t.app).post('/api/auth/register').send(body);
+      ['a bad phone number', { purpose: 'signup', phone: '12345', name: 'Asha' }, 'phone'],
+      ['a missing name when signing up', { purpose: 'signup', phone: PHONE }, 'name'],
+      ['a blank name when signing up', { purpose: 'signup', phone: PHONE, name: '   ' }, 'name'],
+    ])('rejects %s, naming the field', async (_label, body, field) => {
+      const res = await requestCode(body);
       expect(res.status).toBe(400);
       expect(res.body.fields).toHaveProperty(field);
+      expect(t.sender.sent).toHaveLength(0);
     });
 
-    it('never lets a caller choose their own role', async () => {
-      const res = await request(t.app).post('/api/auth/register').send({ ...valid, role: 'ADMIN' });
-      expect(res.status).toBe(201);
-      expect(res.body.user.role).toBe('USER');
+    it('rejects an unknown purpose', async () => {
+      expect((await requestCode({ purpose: 'admin', phone: PHONE })).status).toBe(400);
     });
 
-    it('stores a hash, not the password', async () => {
-      await request(t.app).post('/api/auth/register').send(valid);
-      const { rows } = await t.db.query('SELECT password_hash FROM users');
-      expect(rows[0].password_hash).not.toBe(valid.password);
-      expect(rows[0].password_hash).toMatch(/^\$2[aby]\$/);
+    it('tells someone signing up with a number that already has an account', async () => {
+      await signUp();
+      const res = await requestCode({ purpose: 'signup', phone: '9876543210', name: 'Someone' });
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(/already has an account/i);
+    });
+
+    it('answers a login for an unknown number exactly like a known one, and sends nothing', async () => {
+      await signUp();
+      const known = await requestCode({ purpose: 'login', phone: PHONE });
+      const before = t.sender.sent.length;
+      const unknown = await requestCode({ purpose: 'login', phone: '+91 90000 00000' });
+      expect(unknown.status).toBe(known.status);
+      expect(unknown.body).toEqual(known.body);
+      expect(t.sender.sent).toHaveLength(before);
+    });
+
+    it('makes the person wait before asking for another code, and says how long', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const res = await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      expect(res.status).toBe(429);
+      expect(res.body.retryAfterSeconds).toBeGreaterThan(0);
+      expect(res.body.retryAfterSeconds).toBeLessThanOrEqual(30);
+      expect(t.sender.sent).toHaveLength(1);
+    });
+
+    it('allows five codes an hour to one number and no more', async () => {
+      for (let i = 0; i < 5; i++) {
+        expect((await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' })).status).toBe(202);
+        await age(31);
+      }
+      const sixth = await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      expect(sixth.status).toBe(429);
+      expect(sixth.body.retryAfterSeconds).toBeGreaterThan(30);
+      expect(t.sender.sent).toHaveLength(5);
+    });
+
+    it('stops the earlier code from working once a new one is sent', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const old = t.sender.last.code;
+      await age(31);
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      if (old !== t.sender.last.code) {
+        expect((await verify({ purpose: 'signup', phone: PHONE, code: old })).status).toBe(400);
+      }
+      expect((await verify({ purpose: 'signup', phone: PHONE, code: t.sender.last.code })).status).toBe(201);
+    });
+
+    it('gives a clear failure and leaves nothing usable when the message cannot be sent', async () => {
+      t.sender.failWith = Object.assign(new Error('Could not send the code. Please try again.'), { status: 502 });
+      const res = await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      expect(res.status).toBe(502);
+      const { rows } = await t.db.query('SELECT 1 FROM otp_codes');
+      expect(rows).toHaveLength(0);
+      t.sender.failWith = undefined;
+      expect((await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' })).status).toBe(202);
     });
   });
 
-  describe('POST /api/auth/login', () => {
-    beforeEach(async () => {
-      await request(t.app).post('/api/auth/register').send(valid);
+  describe('signing up with the code', () => {
+    it('creates the customer, returns a token, and never a password or hash', async () => {
+      const res = await signUp();
+      expect(res.status).toBe(201);
+      expect(res.body.token).toEqual(expect.any(String));
+      expect(res.body.user).toMatchObject({ name: 'Asha Rao', phone: DIGITS, role: 'USER' });
+      expect(JSON.stringify(res.body)).not.toMatch(/password|hash/i);
     });
 
-    it('returns a token for the right credentials, email letter case ignored', async () => {
-      const res = await request(t.app).post('/api/auth/login').send({ email: 'ASHA@example.com', password: valid.password });
+    it('creates no account until the right code is entered', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const { rows } = await t.db.query('SELECT 1 FROM users');
+      expect(rows).toHaveLength(0);
+    });
+
+    it('lets the new token open the protected pages', async () => {
+      const { body } = await signUp();
+      const me = await request(t.app).get('/api/auth/me').set('Authorization', `Bearer ${body.token}`);
+      expect(me.status).toBe(200);
+      expect(me.body.user.phone).toBe(DIGITS);
+    });
+
+    it('never lets a caller choose their own role', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha', role: 'ADMIN' });
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: t.sender.last.code, role: 'ADMIN' });
+      expect(res.body.user.role).toBe('USER');
+    });
+
+    it('accepts a code only once', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const code = t.sender.last.code;
+      expect((await verify({ purpose: 'signup', phone: PHONE, code })).status).toBe(201);
+      const again = await verify({ purpose: 'signup', phone: PHONE, code });
+      expect(again.status).toBe(400);
+    });
+  });
+
+  describe('checking the code', () => {
+    const wrongOf = (code: string) => (code === '000000' ? '000001' : '000000');
+    const MESSAGE = 'That code is not right or has expired';
+
+    it('refuses a wrong code with one message, and creates nothing', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: wrongOf(t.sender.last.code) });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(MESSAGE);
+      expect((await t.db.query('SELECT 1 FROM users')).rowCount).toBe(0);
+    });
+
+    it('refuses a code in the wrong shape', async () => {
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: '12ab' });
+      expect(res.status).toBe(400);
+      expect(res.body.fields).toHaveProperty('code');
+    });
+
+    it('burns the code after five wrong tries, even for the right code afterwards', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const right = t.sender.last.code;
+      for (let i = 0; i < 5; i++) {
+        expect((await verify({ purpose: 'signup', phone: PHONE, code: wrongOf(right) })).status).toBe(400);
+      }
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: right });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(MESSAGE);
+    });
+
+    it('refuses an expired code', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      await t.db.query(`UPDATE otp_codes SET expires_at = now() - interval '1 second'`);
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: t.sender.last.code });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(MESSAGE);
+    });
+
+    it('refuses a number that never asked for a code, with the same message', async () => {
+      const res = await verify({ purpose: 'login', phone: PHONE, code: '123456' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(MESSAGE);
+    });
+
+    it('does not let a login code be used to sign up, or the other way round', async () => {
+      await signUp();
+      await age(31);
+      await requestCode({ purpose: 'login', phone: PHONE });
+      const res = await verify({ purpose: 'signup', phone: PHONE, code: t.sender.last.code });
+      expect(res.status).toBe(400);
+    });
+
+    it('answers 409 if the number got an account while the code was waiting', async () => {
+      await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
+      const code = t.sender.last.code;
+      await t.db.query(`INSERT INTO users (name, phone) VALUES ('Taken', $1)`, [DIGITS]);
+      const res = await verify({ purpose: 'signup', phone: PHONE, code });
+      expect(res.status).toBe(409);
+    });
+  });
+
+  describe('logging in with a code', () => {
+    beforeEach(async () => {
+      await signUp();
+      await age(31);
+    });
+
+    it('returns a token for an existing customer once the right code is entered', async () => {
+      await requestCode({ purpose: 'login', phone: '9876543210' });
+      expect(t.sender.last.phone).toBe(DIGITS);
+      const res = await verify({ purpose: 'login', phone: '9876543210', code: t.sender.last.code });
       expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({ name: 'Asha Rao', phone: DIGITS });
       expect(res.body.token).toEqual(expect.any(String));
     });
 
-    it('gives the same 401 message for a wrong password and an unknown email', async () => {
-      const wrongPassword = await request(t.app).post('/api/auth/login').send({ email: valid.email, password: 'wrong-password' });
-      const unknownEmail = await request(t.app).post('/api/auth/login').send({ email: 'nobody@example.com', password: 'whatever-1' });
-      expect(wrongPassword.status).toBe(401);
-      expect(unknownEmail.status).toBe(401);
-      expect(wrongPassword.body.error).toBe(unknownEmail.body.error);
+    it('does not log in on a wrong code', async () => {
+      await requestCode({ purpose: 'login', phone: PHONE });
+      const res = await verify({ purpose: 'login', phone: PHONE, code: t.sender.last.code === '000000' ? '000001' : '000000' });
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('the admin password login', () => {
+    it('cannot be used to get into a customer account, because customers have no password', async () => {
+      await signUp();
+      const byPhone = await request(t.app).post('/api/auth/login').send({ email: DIGITS, password: 'anything-1' });
+      expect(byPhone.status).toBe(401);
+      expect(byPhone.body.error).toBe('Email or password is incorrect');
+    });
+
+    it('gives the same 401 for a wrong password and an unknown email', async () => {
+      await t.db.query(`INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', 'admin@example.com', 'x', 'ADMIN')`);
+      const wrong = await request(t.app).post('/api/auth/login').send({ email: 'admin@example.com', password: 'wrong-password' });
+      const unknown = await request(t.app).post('/api/auth/login').send({ email: 'nobody@example.com', password: 'whatever-1' });
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.error).toBe(unknown.body.error);
+    });
+
+    it('no longer offers password sign-up', async () => {
+      const res = await request(t.app).post('/api/auth/register').send({ name: 'A', email: 'a@b.co', password: 'password-123' });
+      expect(res.status).toBe(404);
     });
   });
 
@@ -77,13 +261,6 @@ describe('auth', () => {
       expect((await request(t.app).get('/api/auth/me')).status).toBe(401);
       const bad = await request(t.app).get('/api/auth/me').set('Authorization', 'Bearer garbage');
       expect(bad.status).toBe(401);
-    });
-
-    it('returns the logged-in user for a valid token', async () => {
-      const { body } = await request(t.app).post('/api/auth/register').send(valid);
-      const res = await request(t.app).get('/api/auth/me').set('Authorization', `Bearer ${body.token}`);
-      expect(res.status).toBe(200);
-      expect(res.body.user.email).toBe(valid.email);
     });
   });
 });

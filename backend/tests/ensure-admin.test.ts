@@ -28,7 +28,7 @@ describe('ensureAdmin (the only way an admin account is made)', () => {
   });
 
   it('promotes an existing normal user with that email', async () => {
-    await request(t.app).post('/api/auth/register').send({ name: 'Boss', email: 'boss@example.com', password: 'password-123' });
+    await t.db.query(`INSERT INTO users (name, email, password_hash) VALUES ('Boss', 'boss@example.com', 'x')`);
     await ensureAdmin(t.db, { email: 'boss@example.com', password: 'new-admin-pass-1', bcryptRounds: 4 });
     const { rows } = await t.db.query('SELECT role FROM users');
     expect(rows).toEqual([{ role: 'ADMIN' }]);

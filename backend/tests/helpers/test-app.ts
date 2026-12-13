@@ -1,14 +1,17 @@
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config/env.js';
 import { migrate } from '../../src/db/migrate.js';
 import { createPool, type Db } from '../../src/db/pool.js';
+import { FakeOtpSender } from './fake-sender.js';
 
 export interface TestApp {
   app: Express;
   db: Db;
+  sender: FakeOtpSender;
   close: () => Promise<void>;
 }
 
@@ -21,13 +24,17 @@ export async function buildTestApp(): Promise<TestApp> {
   // Events and bookings are emptied too once their tables exist.
   const tables = await db.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('events','bookings')`);
   if (tables.rowCount) await db.query(`TRUNCATE ${tables.rows.map((r) => r.tablename).join(', ')} RESTART IDENTITY CASCADE`);
-  return { app: createApp({ db, config }), db, close: () => db.end() };
+  const sender = new FakeOtpSender();
+  return { app: createApp({ db, config, otpSender: sender }), db, sender, close: () => db.end() };
 }
 
-/** Registers a normal user and returns their token. */
-export async function userToken(t: TestApp, email = 'user@example.com'): Promise<string> {
-  const res = await request(t.app).post('/api/auth/register').send({ name: 'Test User', email, password: 'password-123' });
-  return res.body.token;
+/** Creates a normal customer straight in the database (the label only keeps phone numbers apart) and returns a token. */
+export async function userToken(t: TestApp, phone = '919876500001'): Promise<string> {
+  const { rows } = await t.db.query(
+    `INSERT INTO users (name, phone) VALUES ('Test User', $1) ON CONFLICT (phone) DO UPDATE SET name = users.name RETURNING id, role`,
+    [phone],
+  );
+  return jwt.sign({ sub: String(rows[0].id), role: rows[0].role }, loadConfig().jwtSecret, { expiresIn: '1h' });
 }
 
 /** Admins cannot self-register, so insert one directly (as the seed script does) and log in. */
