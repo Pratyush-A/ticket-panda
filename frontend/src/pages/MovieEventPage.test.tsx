@@ -90,3 +90,25 @@ describe('movie event page', () => {
     expect(screen.queryByRole('button', { name: /3d view/i })).not.toBeInTheDocument();
   });
 });
+
+describe('movie trailer on the event page', () => {
+  const withTrailer = (url: string | null) => ({
+    ...routes(),
+    'GET /api/events/search': () => ({ body: { events: [{ ...movie(), trailerUrl: url }] } }),
+  });
+
+  it('opens the trailer in a YouTube player', async () => {
+    mockFetch(withTrailer('https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
+    renderApp('/events/9', asha);
+    await userEvent.click(await screen.findByRole('button', { name: 'Watch trailer' }));
+    const player = screen.getByTitle(/trailer/i);
+    expect(player.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0');
+  });
+
+  it('shows no trailer button when the movie has none', async () => {
+    mockFetch(withTrailer(null));
+    renderApp('/events/9', asha);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('button', { name: 'Watch trailer' })).not.toBeInTheDocument();
+  });
+});

@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { bookTickets, getSeatMap, searchEvents, thumbnailSrc } from '../api/endpoints';
 import type { Booking, EventItem, SeatMap, Section } from '../api/types';
 import { SeatPicker } from '../components/SeatPicker';
+import { embedUrl, youtubeId } from '../lib/youtube';
+import { Dialog } from '../ui/Dialog';
 import { TicketStepper } from '../components/TicketStepper';
 import { categoryLabel, formatPaise, formatReference, formatStart, seatsLabel } from '../lib/format';
 import { Button } from '../ui/Button';
@@ -26,6 +28,7 @@ export default function EventPage() {
   const [seatMap, setSeatMap] = useState<SeatMap | null>(null);
   const [seats, setSeats] = useState<string[]>([]);
   const [show3d, setShow3d] = useState(false);
+  const [showTrailer, setShowTrailer] = useState(false);
 
   // The API lists upcoming events; there is no single-event endpoint, so find this one in the list.
   useEffect(() => {
@@ -67,6 +70,7 @@ export default function EventPage() {
   const saving = section ? section.pricePaise * count - totalPaise : 0;
   const total = formatPaise(totalPaise);
   const { venue } = event;
+  const trailerId = isMovie && event.trailerUrl ? youtubeId(event.trailerUrl) : null;
   // A movie is booked seat by seat: one seat for each ticket.
   const needSeats = isMovie && !soldOut && !started;
   const seatsReady = !needSeats || seats.length === count;
@@ -118,6 +122,12 @@ export default function EventPage() {
           {event.screen != null && <span> · </span>}
           {event.screen != null && <span>Screen {event.screen}</span>}
         </p>
+
+        {trailerId && (
+          <Button variant="secondary" className="mt-4" onClick={() => setShowTrailer(true)}>
+            Watch trailer
+          </Button>
+        )}
 
         <dl className="mt-5 divide-y divide-line border-y border-line">
           <div className="flex items-start gap-3 py-3">
@@ -235,6 +245,13 @@ export default function EventPage() {
           </div>
         )}
       </div>
+      {showTrailer && trailerId && (
+        <Dialog title={`${event.name}: trailer`} onClose={() => setShowTrailer(false)} wide>
+          <div className="aspect-video overflow-hidden rounded-xl bg-raised ring-1 ring-line">
+            <iframe src={embedUrl(trailerId)} title={`${event.name} trailer`} className="h-full w-full" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+          </div>
+        </Dialog>
+      )}
       {show3d && seatMap && section && (
         <Suspense fallback={null}>
           <Hall3D layers={seatMap.layers} sectionId={section.id} taken={seatMap.taken} selected={seats} max={count} onToggle={toggleSeat} onClose={() => setShow3d(false)} title={`${event.name}, screen ${seatMap.screen}`} />

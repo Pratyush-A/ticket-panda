@@ -82,6 +82,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
     name: event?.name ?? '',
     category: event?.category ?? '',
     screen: event?.screen != null ? String(event.screen) : '',
+    trailerUrl: event?.trailerUrl ?? '',
     startsAt: event ? toLocalInput(event.startsAt) : '',
     venueName: event?.venue.name ?? '',
     addressLine1: event?.venue.addressLine1 ?? '',
@@ -122,7 +123,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
 
   // Server messages that no box above shows, so a refusal never says "fix the highlighted fields" with nothing highlighted.
   const placed = (key: string) =>
-    /^(name|category|screen|startsAt|thumbnail|sections)$/.test(key) ||
+    /^(name|category|screen|trailerUrl|startsAt|thumbnail|sections)$/.test(key) ||
     /^venue\.(name|addressLine[123]|city|state|pincode)$/.test(key) ||
     /^sections\.\d+\.(name|seats|pricePaise|groupPrices|groupPrices\.\d+\.(tickets|totalPaise))$/.test(key);
   const unplaced = Object.entries(fields).filter(([key]) => !placed(key));
@@ -157,6 +158,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
       name: v.name,
       category: v.category,
       ...(isMovie ? { screen: whole(v.screen) } : {}),
+      ...(isMovie && v.trailerUrl.trim() ? { trailerUrl: v.trailerUrl.trim() } : {}),
       // The local time becomes a standard timestamp.
       startsAt: v.startsAt ? new Date(v.startsAt).toISOString() : '',
       venue: {
@@ -174,6 +176,8 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
       const { event: saved } = event
         ? await updateEvent(event.id, {
             ...common,
+            // Clearing the box removes the trailer.
+            ...(isMovie ? { trailerUrl: v.trailerUrl.trim() || null } : {}),
             sections: sections.map((s) => ({ id: s.id as number, pricePaise: paise(s.rupees), groupPrices: groupPrices(s) })),
             ...(picture !== undefined ? { thumbnail: picture } : {}),
           })
@@ -218,6 +222,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
               error={fields.screen}
               options={[{ value: '', label: 'Choose a screen' }, ...[1, 2, 3].map((n) => ({ value: String(n), label: `Screen ${n}` }))]}
             />
+            <Field label="Trailer link (YouTube)" type="url" inputMode="url" placeholder="https://youtu.be/…" value={v.trailerUrl} onChange={set('trailerUrl')} error={fields.trailerUrl} hint="Optional. Customers can watch it from the movie page." />
             <p className="text-sm text-ink-2">Every screen has three layers of 50 seats, 150 in all. A customer books seats in one layer at a time.</p>
           </div>
         )}

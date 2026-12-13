@@ -44,6 +44,8 @@ export interface EventItem {
   category: string;
   /** The screen a movie runs on (1 to 3); null for other events. */
   screen: number | null;
+  /** A movie's YouTube trailer address, or null. */
+  trailerUrl: string | null;
   startsAt: string;
   venue: Venue;
   /** A path on the API, or null when the admin added no picture. */

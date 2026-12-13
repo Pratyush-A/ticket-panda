@@ -59,3 +59,22 @@ describe('adding a movie', () => {
     ]);
   });
 });
+
+describe('a movie trailer in the form', () => {
+  it('has a trailer link box for a movie and sends it', async () => {
+    let created: any;
+    mockFetch({ ...me, ...list(), 'POST /api/events': (body) => ((created = body), { status: 201, body: { event: makeEvent({ id: 9, category: 'movie', screen: 1 }) } }) });
+    renderApp('/admin', boss);
+    const dialog = await openAddMovie();
+    await userEvent.type(within(dialog).getByLabelText('Trailer link (YouTube)'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add event' }));
+    expect(created.trailerUrl).toBe('https://youtu.be/dQw4w9WgXcQ');
+  });
+
+  it('has no trailer box for other events', async () => {
+    mockFetch({ ...me, ...list() });
+    renderApp('/admin', boss);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add event' }));
+    expect(screen.queryByLabelText('Trailer link (YouTube)')).not.toBeInTheDocument();
+  });
+});

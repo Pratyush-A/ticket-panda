@@ -52,6 +52,7 @@ export const makeEvent = (overrides: Partial<import('../api/types').EventItem> =
     name: 'Rock Night',
     category: 'concert',
     screen: null,
+    trailerUrl: null,
     startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
     venue: { name: 'City Arena', addressLine1: '12 MG Road', addressLine2: '', addressLine3: '', city: 'Bengaluru', state: 'Karnataka', pincode: '560001' },
     thumbnailUrl: null,

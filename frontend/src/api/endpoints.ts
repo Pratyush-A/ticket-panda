@@ -51,6 +51,7 @@ export interface NewEvent {
   category: string;
   /** Movies only: the screen, 1 to 3. */
   screen?: number;
+  trailerUrl?: string;
   startsAt: string;
   venue: Venue;
   sections: NewSection[];
@@ -60,6 +61,8 @@ export interface EventChanges {
   name?: string;
   category?: string;
   screen?: number;
+  /** A YouTube address, or null to remove the trailer. */
+  trailerUrl?: string | null;
   startsAt?: string;
   venue?: Venue;
   sections?: { id: number; pricePaise: number; groupPrices: GroupPrice[] }[];
