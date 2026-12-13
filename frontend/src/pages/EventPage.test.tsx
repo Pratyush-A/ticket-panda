@@ -12,8 +12,8 @@ const corners = () =>
     name: 'Cup Final',
     venue: { name: 'City Stadium', addressLine1: '1 Stadium Road', addressLine2: 'Near Metro', addressLine3: 'Gate 4', city: 'Mumbai', state: 'Maharashtra', pincode: '400001' },
     sections: [
-      makeSection({ id: 21, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }, { minTickets: 6, pricePaise: 100_000 }] }),
-      makeSection({ id: 22, name: 'Corner B', seatsAvailable: 5, pricePaise: 100_000, groupPrices: [{ minTickets: 3, pricePaise: 80_000 }] }),
+      makeSection({ id: 21, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }, { tickets: 6, totalPaise: 600_000 }] }),
+      makeSection({ id: 22, name: 'Corner B', seatsAvailable: 5, pricePaise: 100_000, groupPrices: [{ tickets: 3, totalPaise: 240_000 }] }),
     ],
   });
 
@@ -36,8 +36,8 @@ describe('event page', () => {
     const a = within(group).getByRole('radio', { name: /Corner A/ });
     const label = a.closest('label')!;
     expect(label).toHaveTextContent('₹1,500');
-    expect(label).toHaveTextContent('3 or more tickets: ₹1,200 each');
-    expect(label).toHaveTextContent('6 or more tickets: ₹1,000 each');
+    expect(label).toHaveTextContent('3 tickets: ₹3,300');
+    expect(label).toHaveTextContent('6 tickets: ₹6,000');
     expect(label).toHaveTextContent('40 seats');
     expect(within(group).getByRole('radio', { name: /Corner B/ }).closest('label')).toHaveTextContent('Only 5 seats left');
   });
@@ -62,9 +62,11 @@ describe('event page', () => {
     expect(screen.getByRole('button', { name: 'Book 2 tickets · ₹3,000' })).toBeInTheDocument();
     expect(screen.queryByText(/group price applied/i)).not.toBeInTheDocument();
     await userEvent.click(more);
-    expect(screen.getByRole('button', { name: 'Book 3 tickets · ₹3,600' })).toBeInTheDocument();
-    expect(screen.getByText(/group price applied/i)).toHaveTextContent('₹1,200 each');
-    expect(screen.getByText(/you save ₹900/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Book 3 tickets · ₹3,300' })).toBeInTheDocument();
+    expect(screen.getByText(/group price applied/i)).toHaveTextContent('you save ₹1,200');
+    // A fourth ticket is a group of 3 plus one single ticket.
+    await userEvent.click(more);
+    expect(screen.getByRole('button', { name: 'Book 4 tickets · ₹4,800' })).toBeInTheDocument();
   });
 
   it('prices each corner on its own terms and keeps the ticket count inside the seats left', async () => {

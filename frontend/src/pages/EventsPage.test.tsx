@@ -86,7 +86,7 @@ describe('events page', () => {
   it('shows the cheapest price as a "From" price when an event has group prices', async () => {
     mockFetch({
       ...me,
-      'GET /api/events/search': () => ({ body: { events: [makeEvent({ sections: [makeSection({ pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 90_000 }] })] })] } }),
+      'GET /api/events/search': () => ({ body: { events: [makeEvent({ sections: [makeSection({ pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 270_000 }] })] })] } }),
     });
     renderApp('/', asha);
     const card = (await screen.findByRole('link', { name: /Rock Night/ })).closest('li')!;

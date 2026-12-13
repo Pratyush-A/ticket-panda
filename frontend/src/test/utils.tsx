@@ -53,7 +53,7 @@ export const makeEvent = (overrides: Partial<import('../api/types').EventItem> =
     startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
     venue: { name: 'City Arena', addressLine1: '12 MG Road', addressLine2: '', addressLine3: '', city: 'Bengaluru', state: 'Karnataka', pincode: '560001' },
     thumbnailUrl: null,
-    fromPaise: Math.min(...sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => g.pricePaise)])),
+    fromPaise: Math.min(...sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => Math.ceil(g.totalPaise / g.tickets))])),
     seatsAvailable: sections.reduce((n, s) => n + s.seatsAvailable, 0),
     sections,
     ...overrides,

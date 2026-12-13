@@ -63,8 +63,8 @@ describe('admin page', () => {
       await userEvent.type(within(first).getByLabelText('Seats'), '40');
       await userEvent.type(within(first).getByLabelText('Price per ticket (₹)'), '1500');
       await userEvent.click(within(first).getByRole('button', { name: 'Add group price' }));
-      await userEvent.type(within(first).getByLabelText('Group of at least'), '3');
-      await userEvent.type(within(first).getByLabelText('Price each for the group (₹)'), '1200.50');
+      await userEvent.type(within(first).getByLabelText('Tickets in the group'), '3');
+      await userEvent.type(within(first).getByLabelText('Total for the group (₹)'), '3300.50');
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add section' }));
       const second = within(dialog).getByRole('group', { name: 'Section 2' });
@@ -79,7 +79,7 @@ describe('admin page', () => {
         startsAt: new Date('2026-12-25T18:30').toISOString(),
         venue: { name: 'Blue Room', addressLine1: '4 Park Street', addressLine2: 'Opposite the metro', addressLine3: '', city: 'Kolkata', state: 'West Bengal', pincode: '700016' },
         sections: [
-          { name: 'Corner A', seats: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_050 }] },
+          { name: 'Corner A', seats: 40, pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_050 }] },
           { name: 'Corner B', seats: 60, pricePaise: 100_000, groupPrices: [] },
         ],
       });
@@ -93,9 +93,9 @@ describe('admin page', () => {
       const dialog = await openAdd();
       const first = within(dialog).getByRole('group', { name: 'Section 1' });
       await userEvent.click(within(first).getByRole('button', { name: 'Add group price' }));
-      expect(within(first).getByLabelText('Group of at least')).toBeInTheDocument();
+      expect(within(first).getByLabelText('Tickets in the group')).toBeInTheDocument();
       await userEvent.click(within(first).getByRole('button', { name: 'Remove group price' }));
-      expect(within(first).queryByLabelText('Group of at least')).not.toBeInTheDocument();
+      expect(within(first).queryByLabelText('Tickets in the group')).not.toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add section' }));
       await userEvent.click(within(within(dialog).getByRole('group', { name: 'Section 2' })).getByRole('button', { name: 'Remove section' }));
       expect(within(dialog).queryByRole('group', { name: 'Section 2' })).not.toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('admin page', () => {
           status: 400,
           body: {
             error: 'Please fix the highlighted fields',
-            fields: { 'venue.pincode': 'Enter a 6-digit pincode', 'sections.0.pricePaise': 'Price cannot be negative', 'sections.0.groupPrices.0.pricePaise': 'A group price cannot be higher than the single-ticket price', name: 'Name is required' },
+            fields: { 'venue.pincode': 'Enter a 6-digit pincode', 'sections.0.pricePaise': 'Price cannot be negative', 'sections.0.groupPrices.0.pricePaise': 'A group price cannot be more than buying those tickets one by one', name: 'Name is required' },
           },
         }),
       });
@@ -160,7 +160,7 @@ describe('admin page', () => {
       expect(await within(dialog).findByText('Enter a 6-digit pincode')).toBeInTheDocument();
       expect(within(dialog).getByLabelText('Pincode')).toHaveAccessibleDescription('Enter a 6-digit pincode');
       expect(within(first).getByLabelText('Price per ticket (₹)')).toHaveAccessibleDescription('Price cannot be negative');
-      expect(within(first).getByLabelText('Price each for the group (₹)')).toHaveAccessibleDescription(/cannot be higher/);
+      expect(within(first).getByLabelText('Total for the group (₹)')).toHaveAccessibleDescription(/cannot be more than/);
       expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Name is required');
     });
   });
@@ -178,16 +178,16 @@ describe('admin page', () => {
     expect(within(dialog).getByText('seatsAvailable: Seats are required')).toBeInTheDocument();
   });
 
-  it('shows what a group price comes to in total and what it saves, so nobody has to do the sum', async () => {
+  it('shows what a group price comes to for each ticket and what it saves, so nobody has to do the sum', async () => {
     mockFetch({ ...me, ...list() });
     renderApp('/admin', boss);
     const dialog = await openAdd();
     const first = within(dialog).getByRole('group', { name: 'Section 1' });
     await userEvent.type(within(first).getByLabelText('Price per ticket (₹)'), '300');
     await userEvent.click(within(first).getByRole('button', { name: 'Add group price' }));
-    await userEvent.type(within(first).getByLabelText('Group of at least'), '2');
-    await userEvent.type(within(first).getByLabelText('Price each for the group (₹)'), '285');
-    expect(within(first).getByText('₹570 for 2 tickets, saves ₹30')).toBeInTheDocument();
+    await userEvent.type(within(first).getByLabelText('Tickets in the group'), '2');
+    await userEvent.type(within(first).getByLabelText('Total for the group (₹)'), '570');
+    expect(within(first).getByText('₹285 each, saves ₹30')).toBeInTheDocument();
   });
 
   it('shows the thumbnail button as a button with a clear label', async () => {
@@ -204,7 +204,7 @@ describe('admin page', () => {
       makeEvent({
         id: 1,
         name: 'Rock Night',
-        sections: [makeSection({ id: 31, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }] })],
+        sections: [makeSection({ id: 31, name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }] })],
       });
 
     it('fills in the saved values, never shows seats or the code, and keeps section names fixed', async () => {
@@ -218,7 +218,8 @@ describe('admin page', () => {
       expect(within(dialog).getByLabelText('State')).toHaveValue('Karnataka');
       const section = within(dialog).getByRole('group', { name: 'Corner A' });
       expect(within(section).getByLabelText('Price per ticket (₹)')).toHaveValue(1500);
-      expect(within(section).getByLabelText('Group of at least')).toHaveValue(3);
+      expect(within(section).getByLabelText('Tickets in the group')).toHaveValue(3);
+      expect(within(section).getByLabelText('Total for the group (₹)')).toHaveValue(3300);
       expect(within(dialog).queryByLabelText('Seats')).not.toBeInTheDocument();
       expect(within(dialog).queryByLabelText('Section name')).not.toBeInTheDocument();
       expect(within(dialog).queryByLabelText(/event code/i)).not.toBeInTheDocument();
@@ -243,7 +244,7 @@ describe('admin page', () => {
       expect(await screen.findByText('Rock Night II')).toBeInTheDocument();
       expect(sent.name).toBe('Rock Night II');
       expect(sent.venue).toMatchObject({ name: 'City Arena', city: 'Bengaluru', pincode: '560001' });
-      expect(sent.sections).toEqual([{ id: 31, pricePaise: 160_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }] }]);
+      expect(sent.sections).toEqual([{ id: 31, pricePaise: 160_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }] }]);
       expect(sent).not.toHaveProperty('code');
       expect(sent).not.toHaveProperty('seatsAvailable');
       expect(sent).not.toHaveProperty('thumbnail');
