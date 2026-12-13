@@ -29,6 +29,7 @@ export type BookResult =
   | { kind: 'ok'; booking: BookingRow; sectionName: string }
   | { kind: 'no_event' }
   | { kind: 'no_section' }
+  | { kind: 'over_limit'; max: number; sectionName: string }
   | { kind: 'started' }
   | { kind: 'not_enough'; seatsLeft: number };
 
@@ -49,6 +50,16 @@ export class BookingsRepo {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
+      // A booking cannot hold more tickets than the section's largest group size; the customer books again for more.
+      const limit = await client.query<{ max: number | null; name: string }>(
+        'SELECT (SELECT max(t.tickets) FROM section_price_tiers t WHERE t.section_id = s.id) AS max, s.name FROM event_sections s WHERE s.id = $2 AND s.event_id = $1',
+        [eventId, sectionId],
+      );
+      const cap = limit.rows[0]?.max ?? null;
+      if (cap !== null && tickets > cap) {
+        await client.query('ROLLBACK');
+        return { kind: 'over_limit', max: cap, sectionName: limit.rows[0]!.name };
+      }
       // One conditional UPDATE takes the seats only if the section belongs to this upcoming event and enough are left.
       // Concurrent bookers queue on the row lock; each re-checks the seats after the one before.
       const taken = await client.query<{ id: number; single: number; section_name: string }>(

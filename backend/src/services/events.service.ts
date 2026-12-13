@@ -1,5 +1,6 @@
 import { HttpError } from '../common/errors.js';
 import type { EventChanges, NewEvent, SearchFilters } from '../events/schema.js';
+import { maxTicketsPerBooking } from '../pricing.js';
 import type { EventRow, EventsRepo, SectionView } from '../repositories/events.repo.js';
 
 export interface PublicEvent {
@@ -14,7 +15,7 @@ export interface PublicEvent {
   fromPaise: number;
   /** Seats left across all sections. */
   seatsAvailable: number;
-  sections: SectionView[];
+  sections: (SectionView & { maxPerBooking: number | null })[];
 }
 
 const cheapest = (sections: SectionView[]): number => {
@@ -33,7 +34,8 @@ export const toPublicEvent = (e: EventRow): PublicEvent => ({
   thumbnailUrl: e.thumbnail_updated_at ? `/api/events/${e.id}/thumbnail?v=${e.thumbnail_updated_at.getTime()}` : null,
   fromPaise: cheapest(e.sections),
   seatsAvailable: e.sections.reduce((sum, s) => sum + s.seatsAvailable, 0),
-  sections: e.sections,
+  // The largest group size is also the most tickets one booking can hold; larger orders are made as a second booking.
+  sections: e.sections.map((s) => ({ ...s, maxPerBooking: maxTicketsPerBooking(s.groupPrices) })),
 });
 
 const notFound = () => new HttpError(404, 'Event not found');

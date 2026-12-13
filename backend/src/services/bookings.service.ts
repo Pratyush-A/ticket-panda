@@ -51,6 +51,8 @@ export class BookingsService {
         throw new HttpError(404, 'Event not found');
       case 'no_section':
         throw new HttpError(404, 'Ticket section not found');
+      case 'over_limit':
+        throw new HttpError(409, `You can book at most ${result.max} tickets of ${result.sectionName} at a time. Please make a second booking for more tickets.`);
       case 'started':
         throw new HttpError(409, 'This event has already started');
       case 'not_enough':

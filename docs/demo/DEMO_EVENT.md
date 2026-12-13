@@ -48,6 +48,10 @@ groups: 4 tickets for 1,150 would be refused, because two groups of 2 cost 1,140
 Sign in as a customer with a phone number and the code, then open the event. A booking is charged the cheapest mix
 of group prices and single tickets.
 
+The largest group size is the most tickets one booking can hold. Corner A allows 6, Corner B 3 and General Stand 4;
+the ticket counter stops there and says to make a second booking for more. Premium Lounge has no group price, so it
+is limited only by its seats.
+
 | Section | Tickets | Total | How it is made up |
 | --- | --- | --- | --- |
 | Corner A | 1 | 1,500 | single |
@@ -60,7 +64,6 @@ of group prices and single tickets.
 | General Stand | 2 | 570 | |
 | General Stand | 3 | 850 | |
 | General Stand | 4 | 1,140 | |
-| General Stand | 10 | 2,840 | 3 + 3 + 2 + 2, cheapest mix (ten singles would be 3,000) |
 
 The event card shows **From ₹283.33**, the lowest per-ticket price anywhere in the event (850 for 3).
 

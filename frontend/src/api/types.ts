@@ -32,6 +32,8 @@ export interface Section {
   seatsAvailable: number;
   pricePaise: number;
   groupPrices: GroupPrice[];
+  /** The most tickets one booking can hold (the largest group size), or null when there is no limit. */
+  maxPerBooking: number | null;
 }
 
 export interface EventItem {

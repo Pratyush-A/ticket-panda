@@ -23,3 +23,8 @@ export function cheapestTotal(tickets: number, singlePaise: number, groups: Grou
   }
   return best[tickets]!;
 }
+
+/** The most tickets one booking can hold: the largest group size, or no limit when a section has no group prices. */
+export function maxTicketsPerBooking(groups: GroupPrice[]): number | null {
+  return groups.length ? Math.max(...groups.map((g) => g.tickets)) : null;
+}

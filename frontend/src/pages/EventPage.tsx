@@ -44,7 +44,10 @@ export default function EventPage() {
   const soldOut = event.seatsAvailable <= 0;
   // Until the person picks, start on the first section that still has seats.
   const section: Section | undefined = event.sections.find((x) => x.id === chosen) ?? event.sections.find((x) => x.seatsAvailable > 0) ?? event.sections[0];
-  const count = section ? Math.min(Math.max(tickets, 1), Math.max(section.seatsAvailable, 1)) : 1;
+  // At most the seats left, and at most the largest group size: for more tickets the customer books again.
+  const limit = section ? Math.max(1, Math.min(section.seatsAvailable, section.maxPerBooking ?? section.seatsAvailable)) : 1;
+  const count = Math.min(Math.max(tickets, 1), limit);
+  const capped = section?.maxPerBooking != null && section.maxPerBooking <= section.seatsAvailable;
   const totalPaise = section ? cheapestTotal(count, section.pricePaise, section.groupPrices) : 0;
   const saving = section ? section.pricePaise * count - totalPaise : 0;
   const total = formatPaise(totalPaise);
@@ -151,8 +154,11 @@ export default function EventPage() {
           {!soldOut && !started && (
             <div className="mt-5 flex items-center justify-between gap-4">
               <p className="text-[15px] font-medium">Tickets</p>
-              <TicketStepper value={count} max={section?.seatsAvailable ?? 1} onChange={setTickets} />
+              <TicketStepper value={count} max={limit} onChange={setTickets} />
             </div>
+          )}
+          {capped && !soldOut && !started && section && (
+            <p className="mt-3 text-sm text-ink-2">You can book up to {section.maxPerBooking} tickets at a time. For more tickets, make a second booking.</p>
           )}
           {saving > 0 && !soldOut && !started && (
             <p className="mt-3 text-sm text-pine">

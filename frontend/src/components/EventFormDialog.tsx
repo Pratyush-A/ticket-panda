@@ -215,7 +215,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         <div className="space-y-3">
           <p className="text-[15px] font-semibold">Tickets</p>
           <p className="text-sm text-ink-2">
-            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when a customer books that many tickets together. Enter the total for the whole group: for example 2 tickets for ₹570 when one ticket is ₹300. Bigger bookings are charged the cheapest mix of groups and single tickets.
+            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when a customer books that many tickets together. Enter the total for the whole group: for example 2 tickets for ₹570 when one ticket is ₹300. The largest group size is also the most tickets one booking can hold, so a customer who wants more makes a second booking. A section with no group price has no such limit.
           </p>
           {sections.map((s, i) => (
             <fieldset key={s.key} className="space-y-3 rounded-xl p-4 ring-1 ring-line">
