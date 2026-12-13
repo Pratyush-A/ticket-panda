@@ -44,15 +44,17 @@ interface Props {
   onClose: () => void;
 }
 
-/** "₹570 for 2 tickets, saves ₹30": the group's total next to the single-ticket total, so the admin sees the discount. */
+/** "₹285 each, saves ₹30": what the group's total works out to per ticket, and what it saves against single tickets. */
 function groupHint(section: SectionRow, group: GroupRow): string | undefined {
   const size = Number(group.min);
-  const each = Number(group.rupees);
+  const total = Number(group.rupees);
   const single = Number(section.rupees);
-  if (!Number.isInteger(size) || size < 2 || group.rupees.trim() === '' || !Number.isFinite(each) || each < 0) return undefined;
-  const total = formatPaise(Math.round(each * 100) * size);
-  const saving = Number.isFinite(single) && section.rupees.trim() !== '' ? Math.round(single * 100) * size - Math.round(each * 100) * size : 0;
-  return `${total} for ${size} tickets${saving > 0 ? `, saves ${formatPaise(saving)}` : ''}`;
+  if (!Number.isInteger(size) || size < 2 || group.rupees.trim() === '' || !Number.isFinite(total) || total < 0) return undefined;
+  const totalPaise = Math.round(total * 100);
+  const each = formatPaise(Math.round(totalPaise / size));
+  const exact = totalPaise % size === 0;
+  const saving = Number.isFinite(single) && section.rupees.trim() !== '' ? Math.round(single * 100) * size - totalPaise : 0;
+  return `${exact ? '' : 'about '}${each} each${saving > 0 ? `, saves ${formatPaise(saving)}` : ''}`;
 }
 
 const readAsDataUrl = (file: File) =>
@@ -93,7 +95,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
           name: s.name,
           seats: '',
           rupees: rupeesText(s.pricePaise),
-          groups: s.groupPrices.map((g) => ({ key: newKey(), min: String(g.minTickets), rupees: rupeesText(g.pricePaise) })),
+          groups: s.groupPrices.map((g) => ({ key: newKey(), min: String(g.tickets), rupees: rupeesText(g.totalPaise) })),
         }))
       : [{ key: newKey(), name: '', seats: '', rupees: '', groups: [] }],
   );
@@ -108,7 +110,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
   const placed = (key: string) =>
     /^(name|category|startsAt|thumbnail|sections)$/.test(key) ||
     /^venue\.(name|addressLine[123]|city|state|pincode)$/.test(key) ||
-    /^sections\.\d+\.(name|seats|pricePaise|groupPrices|groupPrices\.\d+\.(minTickets|pricePaise))$/.test(key);
+    /^sections\.\d+\.(name|seats|pricePaise|groupPrices|groupPrices\.\d+\.(tickets|totalPaise))$/.test(key);
   const unplaced = Object.entries(fields).filter(([key]) => !placed(key));
 
   const set = (key: keyof typeof v) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [key]: e.target.value });
@@ -152,7 +154,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         pincode: v.pincode,
       },
     };
-    const groupPrices = (s: SectionRow) => s.groups.map((g) => ({ minTickets: whole(g.min), pricePaise: paise(g.rupees) }));
+    const groupPrices = (s: SectionRow) => s.groups.map((g) => ({ tickets: whole(g.min), totalPaise: paise(g.rupees) }));
     try {
       const { event: saved } = event
         ? await updateEvent(event.id, {
@@ -213,7 +215,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         <div className="space-y-3">
           <p className="text-[15px] font-semibold">Tickets</p>
           <p className="text-sm text-ink-2">
-            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when someone books that many tickets or more in one go. Enter the price for each ticket: 2 tickets at ₹285 each cost ₹570.
+            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when a customer books that many tickets together. Enter the total for the whole group: for example 2 tickets for ₹570 when one ticket is ₹300. Bigger bookings are charged the cheapest mix of groups and single tickets.
           </p>
           {sections.map((s, i) => (
             <fieldset key={s.key} className="space-y-3 rounded-xl p-4 ring-1 ring-line">
@@ -246,24 +248,24 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
               {s.groups.map((g, j) => (
                 <div key={g.key} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
                   <Field
-                    label="Group of at least"
+                    label="Tickets in the group"
                     type="number"
                     inputMode="numeric"
                     min={2}
                     step={1}
                     value={g.min}
                     onChange={(e) => patchGroup(s.key, g.key, { min: e.target.value })}
-                    error={fields[`sections.${i}.groupPrices.${j}.minTickets`]}
+                    error={fields[`sections.${i}.groupPrices.${j}.tickets`]}
                   />
                   <Field
-                    label="Price each for the group (₹)"
+                    label="Total for the group (₹)"
                     type="number"
                     inputMode="decimal"
                     min={0}
                     step="any"
                     value={g.rupees}
                     onChange={(e) => patchGroup(s.key, g.key, { rupees: e.target.value })}
-                    error={fields[`sections.${i}.groupPrices.${j}.pricePaise`]}
+                    error={fields[`sections.${i}.groupPrices.${j}.totalPaise`]}
                     hint={groupHint(s, g)}
                   />
                   <Button variant="quiet" onClick={() => patchSection(s.key, { groups: s.groups.filter((x) => x.key !== g.key) })}>

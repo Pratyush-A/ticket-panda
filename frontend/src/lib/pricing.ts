@@ -1,10 +1,17 @@
-import type { Section } from '../api/types';
+import type { GroupPrice } from '../api/types';
 
 /**
- * The price per ticket for a booking of this size: the biggest group price the order qualifies for,
- * or the single-ticket price. This only previews the total; the server works out the real one.
+ * The lowest total for `tickets` tickets, mixing group prices and single tickets (3 + 3 + 2 + 2 for ten, say).
+ * This is the same sum the server does when you book; here it only previews the total.
  */
-export function unitPrice(section: Section, tickets: number): number {
-  const tier = [...section.groupPrices].filter((g) => g.minTickets <= tickets).sort((a, b) => b.minTickets - a.minTickets)[0];
-  return tier ? tier.pricePaise : section.pricePaise;
+export function cheapestTotal(tickets: number, singlePaise: number, groups: GroupPrice[]): number {
+  const best: number[] = [0];
+  for (let n = 1; n <= tickets; n++) {
+    let cost = best[n - 1]! + singlePaise;
+    for (const g of groups) {
+      if (g.tickets <= n) cost = Math.min(cost, best[n - g.tickets]! + g.totalPaise);
+    }
+    best[n] = cost;
+  }
+  return best[tickets]!;
 }

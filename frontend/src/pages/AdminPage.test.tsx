@@ -148,7 +148,7 @@ describe('admin page', () => {
           status: 400,
           body: {
             error: 'Please fix the highlighted fields',
-            fields: { 'venue.pincode': 'Enter a 6-digit pincode', 'sections.0.pricePaise': 'Price cannot be negative', 'sections.0.groupPrices.0.pricePaise': 'A group price cannot be more than buying those tickets one by one', name: 'Name is required' },
+            fields: { 'venue.pincode': 'Enter a 6-digit pincode', 'sections.0.pricePaise': 'Price cannot be negative', 'sections.0.groupPrices.0.totalPaise': 'A group price cannot be more than buying those tickets one by one', name: 'Name is required' },
           },
         }),
       });

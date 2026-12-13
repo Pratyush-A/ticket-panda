@@ -29,32 +29,40 @@ The event code is not typed. The server makes it (for example `TP-00001-K7M`) an
 
 ## Sections (press **Add section** three times)
 
-| Section name | Seats | Price per ticket | Group prices (press **Add group price**) |
-| --- | --- | --- | --- |
-| Corner A | 40 | 1500 | 3 or more: 1200, 6 or more: 1000 |
-| Corner B | 60 | 1000 | 3 or more: 800 |
-| Premium Lounge | 20 | 5000 | none (single tickets only) |
-| General Stand | 200 | 500 | 4 or more: 400, 10 or more: 300 |
+A group price is the **total for that many tickets**. The form shows what it comes to per ticket and what it saves.
 
-These cover every case: two sections whose group prices differ for the same group size (A and B), a section with
-two group steps (A, General), a section with none (Premium Lounge), and different group sizes per section.
+| Section name | Seats | Price per ticket (₹) | Group prices (press **Add group price**: tickets, total ₹) |
+| --- | --- | --- | --- |
+| Corner A | 40 | 1500 | 3 tickets: 3300, 6 tickets: 6000 |
+| Corner B | 60 | 1000 | 3 tickets: 2400 |
+| Premium Lounge | 20 | 5000 | none (single tickets only) |
+| General Stand | 200 | 300 | 2 tickets: 570, 3 tickets: 850, 4 tickets: 1140 |
+
+These cover every case: two sections whose group price differs for the same group size (A and B), a section with
+several group steps (A, General), a section with none (Premium Lounge), and different group sizes per section.
+A group price cannot cost more than buying the same tickets one by one, or more than making them up from smaller
+groups: 4 tickets for 1,150 would be refused, because two groups of 2 cost 1,140.
 
 ## What the customer sees and pays
 
-Sign in as a customer with a phone number and the code, then open the event.
+Sign in as a customer with a phone number and the code, then open the event. A booking is charged the cheapest mix
+of group prices and single tickets.
 
-| Section | Tickets | Price each | Total | Note |
-| --- | --- | --- | --- | --- |
-| Corner A | 1 | 1,500 | 1,500 | single price |
-| Corner A | 2 | 1,500 | 3,000 | still below the group size |
-| Corner A | 3 | 1,200 | 3,600 | "Group price applied", saves 900 |
-| Corner A | 6 | 1,000 | 6,000 | second group step |
-| Corner B | 3 | 800 | 2,400 | same 3 tickets, a different corner, a different price |
-| Premium Lounge | 4 | 5,000 | 20,000 | no group price |
-| General Stand | 4 | 400 | 1,600 | |
-| General Stand | 10 | 300 | 3,000 | |
+| Section | Tickets | Total | How it is made up |
+| --- | --- | --- | --- |
+| Corner A | 1 | 1,500 | single |
+| Corner A | 2 | 3,000 | two singles (no 2-ticket price) |
+| Corner A | 3 | 3,300 | the 3-ticket price, saves 1,200 |
+| Corner A | 4 | 4,800 | 3-ticket price + 1 single |
+| Corner A | 6 | 6,000 | the 6-ticket price |
+| Corner B | 3 | 2,400 | same 3 tickets, a different corner, a different price |
+| Premium Lounge | 4 | 20,000 | no group price |
+| General Stand | 2 | 570 | |
+| General Stand | 3 | 850 | |
+| General Stand | 4 | 1,140 | |
+| General Stand | 10 | 2,840 | 3 + 3 + 2 + 2, cheapest mix (ten singles would be 3,000) |
 
-The event card shows **From ₹300**, the lowest price anywhere in the event.
+The event card shows **From ₹283.33**, the lowest per-ticket price anywhere in the event (850 for 3).
 
 ## Things to try
 

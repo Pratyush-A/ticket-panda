@@ -19,10 +19,10 @@ export interface Venue {
   pincode: string;
 }
 
-/** Buying at least `minTickets` in one booking costs `pricePaise` per ticket. */
+/** A group price: this many tickets bought together cost this much in total. */
 export interface GroupPrice {
-  minTickets: number;
-  pricePaise: number;
+  tickets: number;
+  totalPaise: number;
 }
 
 /** A part of the venue sold on its own terms, such as Corner A: its own seats, price and group prices. */
@@ -44,7 +44,7 @@ export interface EventItem {
   venue: Venue;
   /** A path on the API, or null when the admin added no picture. */
   thumbnailUrl: string | null;
-  /** The cheapest price per ticket anywhere in the event, group prices included. */
+  /** The cheapest price per ticket anywhere in the event, counting what a group price works out to for each ticket. */
   fromPaise: number;
   /** Seats left across all sections. */
   seatsAvailable: number;

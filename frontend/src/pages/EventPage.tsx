@@ -7,7 +7,7 @@ import { categoryLabel, formatPaise, formatReference, formatStart, seatsLabel } 
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { Icon } from '../ui/Icon';
-import { unitPrice } from '../lib/pricing';
+import { cheapestTotal } from '../lib/pricing';
 import { Poster } from '../ui/Poster';
 
 export default function EventPage() {
@@ -45,10 +45,9 @@ export default function EventPage() {
   // Until the person picks, start on the first section that still has seats.
   const section: Section | undefined = event.sections.find((x) => x.id === chosen) ?? event.sections.find((x) => x.seatsAvailable > 0) ?? event.sections[0];
   const count = section ? Math.min(Math.max(tickets, 1), Math.max(section.seatsAvailable, 1)) : 1;
-  const unit = section ? unitPrice(section, count) : 0;
-  const grouped = section !== undefined && unit < section.pricePaise;
-  const total = formatPaise(unit * count);
-  const saving = section ? (section.pricePaise - unit) * count : 0;
+  const totalPaise = section ? cheapestTotal(count, section.pricePaise, section.groupPrices) : 0;
+  const saving = section ? section.pricePaise * count - totalPaise : 0;
+  const total = formatPaise(totalPaise);
   const { venue } = event;
 
   async function book() {
@@ -136,9 +135,9 @@ export default function EventPage() {
                           <span className="font-semibold">{x.name}</span>
                           <span className="font-semibold tabular-nums">{formatPaise(x.pricePaise)}</span>
                         </span>
-                        {[...x.groupPrices].sort((a, b) => a.minTickets - b.minTickets).map((g) => (
-                          <span key={g.minTickets} className="block text-sm text-ink-2">
-                            {g.minTickets} or more tickets: {formatPaise(g.pricePaise)} each
+                        {[...x.groupPrices].sort((a, b) => a.tickets - b.tickets).map((g) => (
+                          <span key={g.tickets} className="block text-sm text-ink-2">
+                            {g.tickets} tickets: {formatPaise(g.totalPaise)}
                           </span>
                         ))}
                         <span className={`block text-sm ${x.seatsAvailable <= 10 ? 'font-medium text-danger' : 'text-muted'}`}>{seatsLabel(x.seatsAvailable)}</span>
@@ -155,9 +154,9 @@ export default function EventPage() {
               <TicketStepper value={count} max={section?.seatsAvailable ?? 1} onChange={setTickets} />
             </div>
           )}
-          {grouped && !soldOut && !started && (
+          {saving > 0 && !soldOut && !started && (
             <p className="mt-3 text-sm text-pine">
-              Group price applied: {formatPaise(unit)} each. You save {formatPaise(saving)}.
+              Group price applied, you save {formatPaise(saving)}.
             </p>
           )}
           <Button onClick={() => void book()} disabled={soldOut || started} busy={busy} busyLabel="Booking…" className="mt-5 w-full">
