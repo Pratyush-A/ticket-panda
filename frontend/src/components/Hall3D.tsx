@@ -170,6 +170,102 @@ function ScreenVideo({ target }: { target: RefObject<HTMLDivElement | null> }) {
   return null;
 }
 
+const WALL = '#2b2e35';
+const WARM = '#ffb45e';
+
+function Glow({ position, size, colour = WARM, intensity = 1.6 }: { position: [number, number, number]; size: [number, number, number]; colour?: string; intensity?: number }) {
+  return (
+    <mesh position={position}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial color={colour} emissive={colour} emissiveIntensity={intensity} />
+    </mesh>
+  );
+}
+
+/**
+ * The room around the seats: walls with wood slats and warm wall lights, wine curtains and a warm light frame around the
+ * screen, step lights down the aisle, and (only from a seat, so the overview stays open) a ceiling with light strips and a back wall.
+ */
+function Decor({ closed }: { closed: boolean }) {
+  const rows = Array.from({ length: 3 * ROWS_PER_LAYER }, (_, i) => i);
+  const sideZ = Array.from({ length: 6 }, (_, i) => 1 + i * 4);
+  return (
+    <>
+      {/* The wall behind the screen, a black frame, and a warm light frame. */}
+      <mesh position={[0, 5, -2.45]}>
+        <boxGeometry args={[18, 11, 0.2]} />
+        <meshStandardMaterial color={WALL} />
+      </mesh>
+      <mesh position={[0, 3.2, -2.3]}>
+        <boxGeometry args={[10.7, 4.9, 0.1]} />
+        <meshStandardMaterial color="#0d0e10" />
+      </mesh>
+      <Glow position={[0, 5.78, -2.12]} size={[10.9, 0.1, 0.08]} />
+      <Glow position={[0, 0.62, -2.12]} size={[10.9, 0.1, 0.08]} />
+      <Glow position={[-5.4, 3.2, -2.12]} size={[0.1, 5.2, 0.08]} />
+      <Glow position={[5.4, 3.2, -2.12]} size={[0.1, 5.2, 0.08]} />
+      <pointLight position={[0, 3.2, -0.5]} intensity={14} distance={12} color={WARM} />
+      <pointLight position={[-6.2, 4, 0]} intensity={8} distance={9} color="#ff9d6b" />
+      <pointLight position={[6.2, 4, 0]} intensity={8} distance={9} color="#ff9d6b" />
+      {/* Curtains either side of the screen. */}
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          <mesh position={[side * 6.6, 4.2, -2]}>
+            <boxGeometry args={[1.6, 8.4, 0.5]} />
+            <meshStandardMaterial color="#5a1f2b" />
+          </mesh>
+          {[-0.5, 0, 0.5].map((dx) => (
+            <mesh key={dx} position={[side * 6.6 + dx, 4.2, -1.72]}>
+              <boxGeometry args={[0.14, 8.4, 0.08]} />
+              <meshStandardMaterial color="#44161f" />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Side walls: slatted panels with a warm wall light between each pair. */}
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          <mesh position={[side * 8, 5, 9]}>
+            <boxGeometry args={[0.2, 10, 26]} />
+            <meshStandardMaterial color={WALL} />
+          </mesh>
+          {sideZ.map((z) => (
+            <group key={z}>
+              <mesh position={[side * 7.8, 3.6, z + 1.2]}>
+                <boxGeometry args={[0.12, 5, 2.4]} />
+                <meshStandardMaterial color="#6b4a2f" />
+              </mesh>
+              <Glow position={[side * 7.7, 3.2, z - 0.8]} size={[0.14, 1.1, 0.14]} intensity={2.2} />
+            </group>
+          ))}
+          <Glow position={[side * 7.7, 0.9, 9]} size={[0.06, 0.06, 24]} colour="#ffd9a3" intensity={1.2} />
+        </group>
+      ))}
+      {/* Step lights down the aisle. */}
+      {rows.map((row) =>
+        [-1, 1].map((side) => <Glow key={`${row}${side}`} position={[side * (AISLE / 2 + 0.02), row * RISE + 0.16, row * ROW_GAP - 0.5]} size={[0.06, 0.05, 0.9]} colour="#ffd9a3" intensity={1.8} />),
+      )}
+      {closed && (
+        <>
+          <mesh position={[0, 9.5, 9]}>
+            <boxGeometry args={[16, 0.2, 26]} />
+            <meshStandardMaterial color="#1b1d22" />
+          </mesh>
+          {[-4, 0, 4].map((x) => (
+            <Glow key={x} position={[x, 9.3, 9]} size={[0.14, 0.05, 22]} colour="#ffd9a3" intensity={0.9} />
+          ))}
+          <mesh position={[0, 5, 22]}>
+            <boxGeometry args={[16, 10, 0.2]} />
+            <meshStandardMaterial color={WALL} />
+          </mesh>
+          <Glow position={[-6.5, 8.2, 21.8]} size={[1.2, 0.4, 0.05]} colour="#3ddc84" intensity={1.5} />
+          <Glow position={[6.5, 8.2, 21.8]} size={[1.2, 0.4, 0.05]} colour="#3ddc84" intensity={1.5} />
+        </>
+      )}
+    </>
+  );
+}
+
 function Scene({ taken, selected, onToggle, hideSeat }: Pick<Props, 'taken' | 'selected' | 'onToggle'> & { hideSeat: string | null }) {
   const seats = useMemo(
     () => [0, 1, 2].flatMap((layer) => layerRows(layer).flatMap((row, r) => row.seats.map((name, i) => ({ name, layer, at: place(layer, r, i) })))),
@@ -178,9 +274,11 @@ function Scene({ taken, selected, onToggle, hideSeat }: Pick<Props, 'taken' | 's
   const last = 3 * ROWS_PER_LAYER - 1;
   return (
     <>
-      <color attach="background" args={['#23262b']} />
-      <ambientLight intensity={0.9} />
-      <directionalLight position={[4, 12, 10]} intensity={1.1} />
+      <color attach="background" args={['#14161a']} />
+      <fog attach="fog" args={['#14161a', 38, 80]} />
+      <ambientLight intensity={0.7} />
+      <directionalLight position={[4, 12, 10]} intensity={0.8} />
+      <Decor closed={hideSeat !== null} />
       <mesh position={[0, 3.2, -2.2]}>
         <boxGeometry args={[10, 4.2, 0.15]} />
         <meshStandardMaterial color="#f4f1ea" emissive="#d9d4c6" emissiveIntensity={0.6} />
