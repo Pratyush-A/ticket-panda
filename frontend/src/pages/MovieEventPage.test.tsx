@@ -31,7 +31,7 @@ describe('movie event page', () => {
     mockFetch(routes());
     renderApp('/events/9', asha);
     expect(await screen.findByText('Screen 2')).toBeInTheDocument();
-    for (const seat of ['A1', 'F1', 'K1']) expect(await screen.findByRole('button', { name: new RegExp(`^Seat ${seat}`) })).toBeInTheDocument();
+    for (const seat of ['A1', 'F1', 'K1']) expect(await screen.findByRole('button', { name: `Seat ${seat}` })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Seat F2, taken' })).toBeDisabled();
   });
 

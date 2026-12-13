@@ -12,7 +12,6 @@ interface Props {
   layers: { sectionId: number; name: string }[];
   taken: string[];
   selected: string[];
-  max: number;
   /** Clicking any free seat, in any layer. The page decides what that does to the booking. */
   onToggle: (seat: string) => void;
   onClose: () => void;
@@ -332,7 +331,6 @@ export default function Hall3D(props: Props) {
   const trailerId = props.trailerUrl ? youtubeId(props.trailerUrl) : null;
   const seat = props.selected[0] ?? null;
   const viewing = fromSeat && seat ? seat : null;
-  const layerName = seat ? props.layers[Math.floor((seat.charCodeAt(0) - 65) / ROWS_PER_LAYER)]?.name : undefined;
 
   // The stage follows its placeholder in the dialog (also while the dialog moves or scrolls), or fills the screen.
   useEffect(() => {
@@ -396,8 +394,7 @@ export default function Hall3D(props: Props) {
 
   const status = (
     <p className="text-sm text-ink-2">
-      {props.selected.length} of {props.max} chosen{props.selected.length ? `: ${props.selected.join(', ')}` : ''}
-      {layerName ? ` (${layerName})` : ''}
+      {props.selected.length} seat{props.selected.length === 1 ? '' : 's'} chosen{props.selected.length ? `: ${[...props.selected].sort((a, b) => a.charCodeAt(0) - b.charCodeAt(0) || Number(a.slice(1)) - Number(b.slice(1))).join(', ')}` : ''}
     </p>
   );
 
@@ -460,7 +457,7 @@ export default function Hall3D(props: Props) {
           {controls}
           <div ref={placeholderRef} className="h-[55vh] min-h-72" />
           <p className="text-sm text-ink-2">
-            Drag to look around, scroll to zoom, click any free seat to pick it. Standard seats are cream, Prime blue and Recliner gold. Picking a seat in another layer moves your booking to that layer.
+            Drag to look around, scroll to zoom, click any free seat to pick it. One booking can mix layers. Standard seats are cream, Prime blue and Recliner gold.
           </p>
           {trailerId ? (
             <p className="text-sm text-ink-2">

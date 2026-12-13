@@ -19,7 +19,7 @@ describe('SeatPicker', () => {
   it('shows all 150 seats of the hall, whatever the type', () => {
     setup();
     expect(screen.getAllByRole('button', { name: /^Seat / })).toHaveLength(150);
-    for (const seat of ['A1', 'F1', 'K1', 'O10']) expect(screen.getByRole('button', { name: new RegExp(`^Seat ${seat}`) })).toBeInTheDocument();
+    for (const seat of ['A1', 'F1', 'K1', 'O10']) expect(screen.getByRole('button', { name: `Seat ${seat}` })).toBeInTheDocument();
   });
 
   it('names each layer and its price above its rows', () => {

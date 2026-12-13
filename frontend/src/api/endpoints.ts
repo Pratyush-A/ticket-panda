@@ -33,6 +33,8 @@ export const thumbnailSrc = (event: Pick<EventItem, 'thumbnailUrl'>): string | u
 
 export const bookTickets = (eventId: number, sectionId: number, tickets: number, seats?: string[]) =>
   api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, seats ? { sectionId, tickets, seats } : { sectionId, tickets });
+/** A movie booking: the exact seats, from any layers. The server makes one booking line per layer, all or nothing. */
+export const bookSeats = (eventId: number, seats: string[]) => api.request<{ booking: Booking; bookings: Booking[] }>('POST', `/api/events/${eventId}/book`, { seats });
 /** A movie's layers and taken seats. */
 export const getSeatMap = (eventId: number) => api.request<{ seatMap: SeatMap }>('GET', `/api/events/${eventId}/seats`);
 /** Admin only: every customer's bookings. */
