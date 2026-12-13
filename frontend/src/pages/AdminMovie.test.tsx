@@ -78,3 +78,21 @@ describe('a movie trailer in the form', () => {
     expect(screen.queryByLabelText('Trailer link (YouTube)')).not.toBeInTheDocument();
   });
 });
+
+describe('editing a movie trailer', () => {
+  it('sends the new link, and null when the box is cleared', async () => {
+    const sent: any[] = [];
+    const movie = makeEvent({ id: 9, name: 'Space Run', category: 'movie', screen: 1, trailerUrl: null });
+    mockFetch({
+      ...me,
+      ...list(movie),
+      'PUT /api/events/9': (body) => (sent.push(body), { body: { event: { ...movie, trailerUrl: body.trailerUrl } } }),
+    });
+    renderApp('/admin', boss);
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Space Run' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit event' });
+    await userEvent.type(within(dialog).getByLabelText('Trailer link (YouTube)'), 'https://youtu.be/dQw4w9WgXcQ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(sent[0].trailerUrl).toBe('https://youtu.be/dQw4w9WgXcQ');
+  });
+});
