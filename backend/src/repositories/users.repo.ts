@@ -3,8 +3,9 @@ import type { Db } from '../db/pool.js';
 export interface UserRow {
   id: number;
   name: string;
-  email: string;
-  password_hash: string;
+  email: string | null;
+  phone: string | null;
+  password_hash: string | null;
   role: 'USER' | 'ADMIN';
 }
 
@@ -22,12 +23,16 @@ export class UsersRepo {
     return rows[0];
   }
 
-  /** Returns undefined if the email is taken (the unique index decides, so two racing sign-ups cannot both win). */
-  async create(name: string, email: string, passwordHash: string): Promise<UserRow | undefined> {
+  async findByPhone(phone: string): Promise<UserRow | undefined> {
+    const { rows } = await this.db.query<UserRow>('SELECT * FROM users WHERE phone = $1', [phone]);
+    return rows[0];
+  }
+
+  /** A customer has a name and a verified phone number and no password. Returns undefined if the number already has an account. */
+  async createCustomer(name: string, phone: string): Promise<UserRow | undefined> {
     const { rows } = await this.db.query<UserRow>(
-      `INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)
-       ON CONFLICT DO NOTHING RETURNING *`,
-      [name, email, passwordHash],
+      `INSERT INTO users (name, phone) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING *`,
+      [name, phone],
     );
     return rows[0];
   }

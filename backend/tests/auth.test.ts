@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { HttpError } from '../src/common/errors.js';
 import { buildTestApp, type TestApp } from './helpers/test-app.js';
 
 const PHONE = '+91 98765-43210';
@@ -65,6 +66,7 @@ describe('passwordless customer auth', () => {
 
     it('answers a login for an unknown number exactly like a known one, and sends nothing', async () => {
       await signUp();
+      await age(31);
       const known = await requestCode({ purpose: 'login', phone: PHONE });
       const before = t.sender.sent.length;
       const unknown = await requestCode({ purpose: 'login', phone: '+91 90000 00000' });
@@ -105,7 +107,7 @@ describe('passwordless customer auth', () => {
     });
 
     it('gives a clear failure and leaves nothing usable when the message cannot be sent', async () => {
-      t.sender.failWith = Object.assign(new Error('Could not send the code. Please try again.'), { status: 502 });
+      t.sender.failWith = new HttpError(502, 'We could not send the code just now.');
       const res = await requestCode({ purpose: 'signup', phone: PHONE, name: 'Asha' });
       expect(res.status).toBe(502);
       const { rows } = await t.db.query('SELECT 1 FROM otp_codes');

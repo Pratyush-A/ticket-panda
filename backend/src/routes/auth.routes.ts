@@ -2,22 +2,38 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { parse } from '../common/validate.js';
 import type { AuthService } from '../services/auth.service.js';
+import type { OtpService } from '../services/otp.service.js';
 import { authenticate } from '../middleware/authenticate.js';
 
-const registerSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(100),
-  email: z.string().trim().email('Enter a valid email').max(254),
-  password: z.string().min(8, 'Use at least 8 characters').max(200),
+const purpose = z.enum(['signup', 'login']);
+const requestSchema = z.object({
+  purpose,
+  phone: z.string().trim().min(1, 'Enter your mobile number').max(30, 'Enter a valid mobile number'),
+  name: z.string().optional(),
 });
+const verifySchema = z.object({
+  purpose,
+  phone: z.string().trim().min(1, 'Enter your mobile number').max(30, 'Enter a valid mobile number'),
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+// The admin's password login. Customers never have a password.
 const loginSchema = z.object({ email: z.string().trim().min(1), password: z.string().min(1) });
 
-export function authRoutes(auth: AuthService, jwtSecret: string): Router {
+export function authRoutes(auth: AuthService, otp: OtpService, jwtSecret: string): Router {
   const router = Router();
 
-  router.post('/register', async (req, res, next) => {
+  router.post('/otp/request', async (req, res, next) => {
     try {
-      const { name, email, password } = parse(registerSchema, req.body);
-      res.status(201).json(await auth.register(name, email, password));
+      const { purpose, phone, name } = parse(requestSchema, req.body);
+      res.status(202).json(await otp.requestCode(purpose, phone, name));
+    } catch (e) { next(e); }
+  });
+
+  router.post('/otp/verify', async (req, res, next) => {
+    try {
+      const { purpose, phone, code } = parse(verifySchema, req.body);
+      const result = await otp.verifyCode(purpose, phone, code);
+      res.status(purpose === 'signup' ? 201 : 200).json(result);
     } catch (e) { next(e); }
   });
 

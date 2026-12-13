@@ -28,3 +28,8 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # TableFoundry OTP service. Set in the dashboard, never in this file.
+      - key: OTP_URL
+        sync: false
+      - key: OTP_KEY
+        sync: false

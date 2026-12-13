@@ -7,7 +7,8 @@ import type { UserRow, UsersRepo } from '../repositories/users.repo.js';
 export interface PublicUser {
   id: number;
   name: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
   role: 'USER' | 'ADMIN';
 }
 
@@ -16,7 +17,7 @@ export interface AuthResult {
   user: PublicUser;
 }
 
-const toPublic = (u: UserRow): PublicUser => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const toPublic = (u: UserRow): PublicUser => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role });
 
 export class AuthService {
   constructor(
@@ -24,19 +25,13 @@ export class AuthService {
     private readonly config: Config,
   ) {}
 
-  async register(name: string, email: string, password: string): Promise<AuthResult> {
-    const hash = await bcrypt.hash(password, this.config.bcryptRounds);
-    const user = await this.users.create(name, email, hash);
-    if (!user) throw new HttpError(409, 'An account with this email already exists');
-    return { token: this.sign(user), user: toPublic(user) };
-  }
-
+  /** Password login, for the admin only. Customers have no password and use a code instead. */
   async login(email: string, password: string): Promise<AuthResult> {
     const user = await this.users.findByEmail(email);
     // One message for "no such email" and "wrong password", so nobody can probe which emails exist.
-    const ok = user ? await bcrypt.compare(password, user.password_hash) : false;
+    const ok = user?.password_hash ? await bcrypt.compare(password, user.password_hash) : false;
     if (!user || !ok) throw new HttpError(401, 'Email or password is incorrect');
-    return { token: this.sign(user), user: toPublic(user) };
+    return this.issueSession(user);
   }
 
   async me(userId: number): Promise<PublicUser> {
@@ -45,7 +40,9 @@ export class AuthService {
     return toPublic(user);
   }
 
-  private sign(user: UserRow): string {
-    return jwt.sign({ sub: String(user.id), role: user.role }, this.config.jwtSecret, { expiresIn: '7d' });
+  /** A signed token and the public view of the user, once someone has proved who they are. */
+  issueSession(user: UserRow): AuthResult {
+    const token = jwt.sign({ sub: String(user.id), role: user.role }, this.config.jwtSecret, { expiresIn: '7d' });
+    return { token, user: toPublic(user) };
   }
 }

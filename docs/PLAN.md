@@ -14,6 +14,7 @@ routes (HTTP and validation) -> services (rules) -> repositories (SQL only). Ser
 | Decision | Choice | Why |
 |---|---|---|
 | Admin accounts | Created only by a seed script, never by register | Stops anyone self-promoting |
+| Customer sign-up and login | Phone number and a 6-digit WhatsApp code, no password. The admin keeps email and password | Added after the first version. TableFoundry's OTP service only delivers codes; TicketPanda makes, stores (as a keyed hash), expires (5 minutes), limits (5 tries, 30 s between codes, 5 an hour) and checks them |
 | Money | Whole paise, stored as integers | No float rounding on totals |
 | Event code | Unique, compared case-insensitively ("rock1" = "ROCK1") | Avoids look-alike duplicates |
 | Deleting events | Rejected while the event has bookings | Keeps booking history and refunds intact |

@@ -21,8 +21,8 @@ export async function buildTestApp(): Promise<TestApp> {
   const db = createPool(config.databaseUrl);
   await migrate(db);
   await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
-  // Events and bookings are emptied too once their tables exist.
-  const tables = await db.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('events','bookings')`);
+  // Events, bookings and sent codes are emptied too once their tables exist.
+  const tables = await db.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('events','bookings','otp_codes')`);
   if (tables.rowCount) await db.query(`TRUNCATE ${tables.rows.map((r) => r.tablename).join(', ')} RESTART IDENTITY CASCADE`);
   const sender = new FakeOtpSender();
   return { app: createApp({ db, config, otpSender: sender }), db, sender, close: () => db.end() };
