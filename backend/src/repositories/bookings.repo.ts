@@ -4,6 +4,7 @@ export interface BookingRow {
   id: number;
   user_id: number;
   event_id: number;
+  section_id: number;
   tickets: number;
   price_paise: number;
   total_paise: string; // bigint comes back from pg as a string
@@ -16,13 +17,17 @@ export interface BookingListRow extends BookingRow {
   code: string;
   name: string;
   venue: string;
+  city: string;
+  state: string;
+  section_name: string;
   starts_at: Date;
   can_cancel: boolean;
 }
 
 export type BookResult =
-  | { kind: 'ok'; booking: BookingRow }
+  | { kind: 'ok'; booking: BookingRow; sectionName: string }
   | { kind: 'no_event' }
+  | { kind: 'no_section' }
   | { kind: 'started' }
   | { kind: 'not_enough'; seatsLeft: number };
 
@@ -39,37 +44,43 @@ export type CancelResult =
 export class BookingsRepo {
   constructor(private readonly db: Db) {}
 
-  async book(userId: number, eventId: number, tickets: number): Promise<BookResult> {
+  async book(userId: number, eventId: number, sectionId: number, tickets: number): Promise<BookResult> {
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');
-      // One conditional UPDATE takes the seats only if the event is upcoming and enough are left.
-      // Concurrent bookers queue on the row lock; each re-checks seats_available after the one before.
-      const taken = await client.query<{ price_paise: number }>(
-        `UPDATE events SET seats_available = seats_available - $2
-         WHERE id = $1 AND starts_at > now() AND seats_available >= $2
-         RETURNING price_paise`,
-        [eventId, tickets],
+      // One conditional UPDATE takes the seats only if the section belongs to this upcoming event and enough are left.
+      // Concurrent bookers queue on the row lock; each re-checks the seats after the one before.
+      // It also works out the price per ticket: the biggest group price the order qualifies for, or the single price.
+      const taken = await client.query<{ unit: number; section_name: string }>(
+        `UPDATE event_sections s SET seats_available = s.seats_available - $3
+         FROM events e
+         WHERE s.id = $2 AND s.event_id = $1 AND e.id = s.event_id AND e.starts_at > now() AND s.seats_available >= $3
+         RETURNING COALESCE(
+           (SELECT t.price_paise FROM section_price_tiers t WHERE t.section_id = s.id AND t.min_tickets <= $3 ORDER BY t.min_tickets DESC LIMIT 1),
+           s.price_paise) AS unit, s.name AS section_name`,
+        [eventId, sectionId, tickets],
       );
       if (!taken.rowCount) {
-        const why = await client.query<{ started: boolean; seats_available: number }>(
-          'SELECT starts_at <= now() AS started, seats_available FROM events WHERE id = $1',
-          [eventId],
+        const why = await client.query<{ started: boolean; section_id: number | null; seats_available: number | null }>(
+          `SELECT e.starts_at <= now() AS started, s.id AS section_id, s.seats_available
+           FROM events e LEFT JOIN event_sections s ON s.id = $2 AND s.event_id = e.id WHERE e.id = $1`,
+          [eventId, sectionId],
         );
         await client.query('ROLLBACK');
         const row = why.rows[0];
         if (!row) return { kind: 'no_event' };
+        if (row.section_id === null) return { kind: 'no_section' };
         if (row.started) return { kind: 'started' };
-        return { kind: 'not_enough', seatsLeft: row.seats_available };
+        return { kind: 'not_enough', seatsLeft: row.seats_available ?? 0 };
       }
-      const price = taken.rows[0]!.price_paise;
+      const price = taken.rows[0]!.unit;
       const inserted = await client.query<BookingRow>(
-        `INSERT INTO bookings (user_id, event_id, tickets, price_paise, total_paise)
-         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-        [userId, eventId, tickets, price, price * tickets],
+        `INSERT INTO bookings (user_id, event_id, section_id, tickets, price_paise, total_paise)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [userId, eventId, sectionId, tickets, price, price * tickets],
       );
       await client.query('COMMIT');
-      return { kind: 'ok', booking: inserted.rows[0]! };
+      return { kind: 'ok', booking: inserted.rows[0]!, sectionName: taken.rows[0]!.section_name };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -94,7 +105,7 @@ export class BookingsRepo {
       );
       if (flipped.rowCount) {
         const booking = flipped.rows[0]!;
-        await client.query('UPDATE events SET seats_available = seats_available + $2 WHERE id = $1', [booking.event_id, booking.tickets]);
+        await client.query('UPDATE event_sections SET seats_available = seats_available + $2 WHERE id = $1', [booking.section_id, booking.tickets]);
         await client.query('COMMIT');
         return { kind: 'ok', booking };
       }
@@ -120,9 +131,9 @@ export class BookingsRepo {
 
   async listForUser(userId: number): Promise<BookingListRow[]> {
     const { rows } = await this.db.query<BookingListRow>(
-      `SELECT b.*, e.code, e.name, e.venue, e.starts_at,
+      `SELECT b.*, e.code, e.name, e.venue, e.city, e.state, e.starts_at, s.name AS section_name,
               (b.status = 'confirmed' AND e.starts_at > now()) AS can_cancel
-       FROM bookings b JOIN events e ON e.id = b.event_id
+       FROM bookings b JOIN events e ON e.id = b.event_id JOIN event_sections s ON s.id = b.section_id
        WHERE b.user_id = $1 ORDER BY b.booked_at DESC, b.id DESC`,
       [userId],
     );

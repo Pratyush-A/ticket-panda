@@ -4,6 +4,7 @@ import type { BookingListRow, BookingRow, BookingsRepo } from '../repositories/b
 export interface PublicBooking {
   id: number;
   eventId: number;
+  section: { id: number; name?: string };
   tickets: number;
   pricePaise: number;
   totalPaise: number;
@@ -14,12 +15,14 @@ export interface PublicBooking {
 
 export interface BookingWithEvent extends PublicBooking {
   canCancel: boolean;
-  event: { id: number; code: string; name: string; venue: string; startsAt: string };
+  section: { id: number; name: string };
+  event: { id: number; code: string; name: string; venue: string; city: string; state: string; startsAt: string };
 }
 
 const toPublic = (b: BookingRow): PublicBooking => ({
   id: b.id,
   eventId: b.event_id,
+  section: { id: b.section_id },
   tickets: b.tickets,
   pricePaise: b.price_paise,
   totalPaise: Number(b.total_paise),
@@ -32,25 +35,28 @@ const toListItem = (b: BookingListRow): BookingWithEvent => ({
   ...toPublic(b),
   // The server decides, so the screen never guesses from its own clock.
   canCancel: b.can_cancel,
-  event: { id: b.event_id, code: b.code, name: b.name, venue: b.venue, startsAt: b.starts_at.toISOString() },
+  section: { id: b.section_id, name: b.section_name },
+  event: { id: b.event_id, code: b.code, name: b.name, venue: b.venue, city: b.city, state: b.state, startsAt: b.starts_at.toISOString() },
 });
 
 export class BookingsService {
   constructor(private readonly bookings: BookingsRepo) {}
 
-  async book(userId: number, eventId: number, tickets: number): Promise<PublicBooking> {
-    const result = await this.bookings.book(userId, eventId, tickets);
+  async book(userId: number, eventId: number, sectionId: number, tickets: number): Promise<PublicBooking> {
+    const result = await this.bookings.book(userId, eventId, sectionId, tickets);
     switch (result.kind) {
       case 'ok':
-        return toPublic(result.booking);
+        return { ...toPublic(result.booking), section: { id: result.booking.section_id, name: result.sectionName } };
       case 'no_event':
         throw new HttpError(404, 'Event not found');
+      case 'no_section':
+        throw new HttpError(404, 'Ticket section not found');
       case 'started':
         throw new HttpError(409, 'This event has already started');
       case 'not_enough':
         throw new HttpError(
           409,
-          result.seatsLeft === 0 ? 'This event is sold out' : `Only ${result.seatsLeft} seat${result.seatsLeft === 1 ? '' : 's'} left`,
+          result.seatsLeft === 0 ? 'This section is sold out' : `Only ${result.seatsLeft} seat${result.seatsLeft === 1 ? '' : 's'} left`,
         );
     }
   }

@@ -6,7 +6,8 @@ export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   const fields: Record<string, string> = {};
-  for (const issue of result.error.issues) fields[String(issue.path[0] ?? 'body')] ??= issue.message;
+  // Nested problems are named with dots, for example venue.city or sections.0.pricePaise.
+  for (const issue of result.error.issues) fields[issue.path.join('.') || 'body'] ??= issue.message;
   throw new HttpError(400, 'Please fix the highlighted fields', fields);
 }
 

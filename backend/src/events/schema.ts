@@ -1,0 +1,136 @@
+import { z } from 'zod';
+
+export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre'] as const;
+
+export const STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
+  'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha',
+  'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+  'Andaman and Nicobar Islands', 'Chandigarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh',
+  'Lakshadweep', 'Puducherry',
+] as const;
+
+export const MAX_THUMBNAIL_BYTES = 300_000;
+const MAX_SECTIONS = 10;
+const MAX_GROUP_PRICES = 5;
+
+const text = (label: string, max = 200) => z.string().trim().min(1, `${label} is required`).max(max);
+const optionalText = z.string().trim().max(200).default('');
+const whole = (label: string) => z.number({ error: `${label} must be a whole number` }).int(`${label} must be a whole number`).min(0, `${label} cannot be negative`);
+export const when = z.iso.datetime({ offset: true, error: 'Use a date and time like 2026-12-25T18:30:00Z' });
+
+const venue = z.object({
+  name: text('Venue name'),
+  addressLine1: text('Address line 1'),
+  addressLine2: optionalText,
+  addressLine3: optionalText,
+  city: text('City', 100),
+  state: z.enum(STATES, { error: 'Choose a state from the list' }),
+  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, 'Enter a 6-digit pincode'),
+});
+
+const groupPrice = z.object({
+  minTickets: z.number({ error: 'Group size must be a whole number' }).int('Group size must be a whole number').min(2, 'A group is at least 2 tickets').max(50, 'Use a group size of 50 or fewer'),
+  pricePaise: whole('Price'),
+});
+
+type Tier = { minTickets: number; pricePaise: number };
+
+/** Group prices must make sense: each size once, never above the single price, never dearer than a smaller group. */
+function checkTiers(tiers: Tier[], singlePrice: number, ctx: z.RefinementCtx, path: (string | number)[]): void {
+  const seen = new Set<number>();
+  tiers.forEach((tier, i) => {
+    if (seen.has(tier.minTickets)) ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'minTickets'], message: 'Each group size can only be listed once' });
+    seen.add(tier.minTickets);
+    if (tier.pricePaise > singlePrice) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'pricePaise'], message: 'A group price cannot be higher than the single-ticket price' });
+    }
+  });
+  const bySize = tiers.map((tier, i) => ({ ...tier, i })).sort((a, b) => a.minTickets - b.minTickets);
+  for (let k = 1; k < bySize.length; k++) {
+    const smaller = bySize[k - 1]!;
+    const bigger = bySize[k]!;
+    if (bigger.minTickets !== smaller.minTickets && bigger.pricePaise > smaller.pricePaise) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', bigger.i, 'pricePaise'], message: 'A bigger group should not pay more per ticket than a smaller one' });
+    }
+  }
+}
+
+const groupPrices = z.array(groupPrice).max(MAX_GROUP_PRICES, `Use at most ${MAX_GROUP_PRICES} group prices`).default([]);
+
+const newSection = z
+  .object({ name: text('Section name', 60), seats: whole('Seats'), pricePaise: whole('Price'), groupPrices })
+  .superRefine((s, ctx) => checkTiers(s.groupPrices, s.pricePaise, ctx, []));
+
+const sectionPricing = z
+  .object({ id: z.number().int().min(1), pricePaise: whole('Price'), groupPrices })
+  .superRefine((s, ctx) => checkTiers(s.groupPrices, s.pricePaise, ctx, []));
+
+/** Accepts a data address of a real PNG, JPEG or WebP under 300 KB. Returns the reason if not. */
+export function checkImage(value: string): string | { type: string; data: Buffer } {
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return 'Use a PNG, JPEG or WebP image';
+  const type = match[1]!;
+  const data = Buffer.from(match[2]!, 'base64');
+  if (data.length > MAX_THUMBNAIL_BYTES) return 'Use an image under 300 KB';
+  const isReal =
+    (type === 'image/png' && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (type === 'image/jpeg' && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) ||
+    (type === 'image/webp' && data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP');
+  return isReal ? { type, data } : 'That file is not a real image of the type it claims';
+}
+
+const thumbnail = z.string().superRefine((value, ctx) => {
+  const result = checkImage(value);
+  if (typeof result === 'string') ctx.addIssue({ code: 'custom', message: result });
+});
+
+const uniqueNames = (sections: { name: string }[], ctx: z.RefinementCtx) => {
+  const names = sections.map((s) => s.name.toLowerCase());
+  if (new Set(names).size !== names.length) ctx.addIssue({ code: 'custom', path: [], message: 'Each section needs a different name' });
+};
+
+export const createEventSchema = z.object({
+  name: text('Name'),
+  category: z.enum(CATEGORIES, { error: `Category must be one of: ${CATEGORIES.join(', ')}` }),
+  startsAt: when,
+  venue,
+  sections: z.array(newSection).min(1, 'Add at least one ticket section').max(MAX_SECTIONS, `Use at most ${MAX_SECTIONS} sections`).superRefine(uniqueNames),
+  thumbnail: thumbnail.optional(),
+});
+
+// Seats are not editable here: only add-seats and bookings change them. The code never changes.
+export const changeEventSchema = z.object({
+  name: text('Name').optional(),
+  category: z.enum(CATEGORIES, { error: `Category must be one of: ${CATEGORIES.join(', ')}` }).optional(),
+  startsAt: when.optional(),
+  venue: venue.optional(),
+  sections: z.array(sectionPricing).min(1).max(MAX_SECTIONS).optional(),
+  thumbnail: thumbnail.nullable().optional(),
+});
+
+export const addSeatsSchema = z.object({
+  sectionId: z.number({ error: 'Choose a section' }).int('Choose a section').min(1, 'Choose a section'),
+  seats: z.number({ error: 'Seats must be a whole number' }).int('Seats must be a whole number').min(1, 'Add at least 1 seat'),
+});
+
+export const searchSchema = z.object({
+  name: z.string().trim().optional(),
+  venue: z.string().trim().optional(),
+  city: z.string().trim().optional(),
+  state: z.string().trim().optional(),
+  category: z.enum(CATEGORIES).optional(),
+  from: when.optional(),
+  to: when.optional(),
+  minPrice: z.coerce.number().int().min(0).optional(),
+  maxPrice: z.coerce.number().int().min(0).optional(),
+});
+
+export const bookSchema = z.object({
+  sectionId: z.number({ error: 'Choose a ticket section' }).int('Choose a ticket section').min(1, 'Choose a ticket section'),
+  tickets: z.number({ error: 'Tickets must be a whole number' }).int('Tickets must be a whole number').min(1, 'Book at least 1 ticket'),
+});
+
+export type NewEvent = z.infer<typeof createEventSchema>;
+export type EventChanges = z.infer<typeof changeEventSchema>;
+export type SearchFilters = z.infer<typeof searchSchema>;

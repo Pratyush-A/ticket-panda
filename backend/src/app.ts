@@ -32,7 +32,8 @@ export function createApp({ db, config, otpSender }: AppDeps): Express {
   app.use(helmet());
   // Only the listed frontend origins may call the API from a browser.
   app.use(cors({ origin: config.corsOrigins }));
-  app.use(express.json());
+  // Large enough for an event thumbnail sent as a data address (limited to 300 KB of image).
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });

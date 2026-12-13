@@ -1,48 +1,62 @@
 import { HttpError } from '../common/errors.js';
-import type { EventChanges, EventRow, EventsRepo, NewEvent, SearchFilters } from '../repositories/events.repo.js';
+import type { EventChanges, NewEvent, SearchFilters } from '../events/schema.js';
+import type { EventRow, EventsRepo, SectionView } from '../repositories/events.repo.js';
 
 export interface PublicEvent {
   id: number;
   code: string;
   name: string;
-  venue: string;
   category: string;
   startsAt: string;
-  pricePaise: number;
+  venue: { name: string; addressLine1: string; addressLine2: string; addressLine3: string; city: string; state: string; pincode: string };
+  thumbnailUrl: string | null;
+  /** The cheapest price per ticket anywhere in the event, including group prices. */
+  fromPaise: number;
+  /** Seats left across all sections. */
   seatsAvailable: number;
+  sections: SectionView[];
 }
+
+const cheapest = (sections: SectionView[]): number => {
+  const prices = sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => g.pricePaise)]);
+  return prices.length ? Math.min(...prices) : 0;
+};
 
 export const toPublicEvent = (e: EventRow): PublicEvent => ({
   id: e.id,
   code: e.code,
   name: e.name,
-  venue: e.venue,
   category: e.category,
   startsAt: e.starts_at.toISOString(),
-  pricePaise: e.price_paise,
-  seatsAvailable: e.seats_available,
+  venue: { name: e.venue, addressLine1: e.address_line1, addressLine2: e.address_line2, addressLine3: e.address_line3, city: e.city, state: e.state, pincode: e.pincode },
+  // The number in the address changes whenever the picture does, so browsers never show an old one.
+  thumbnailUrl: e.thumbnail_updated_at ? `/api/events/${e.id}/thumbnail?v=${e.thumbnail_updated_at.getTime()}` : null,
+  fromPaise: cheapest(e.sections),
+  seatsAvailable: e.sections.reduce((sum, s) => sum + s.seatsAvailable, 0),
+  sections: e.sections,
 });
 
-const duplicateCode = () => new HttpError(409, 'An event with this code already exists', { code: 'This code is already used' });
 const notFound = () => new HttpError(404, 'Event not found');
 
 export class EventsService {
   constructor(private readonly events: EventsRepo) {}
 
   async create(input: NewEvent): Promise<PublicEvent> {
-    const created = await this.events.create(input);
-    if (!created) throw duplicateCode();
-    return toPublicEvent(created);
+    return toPublicEvent(await this.events.create(input));
   }
 
   async search(filters: SearchFilters): Promise<PublicEvent[]> {
     return (await this.events.search(filters)).map(toPublicEvent);
   }
 
+  filterOptions() {
+    return this.events.filterOptions();
+  }
+
   async update(id: number, changes: EventChanges): Promise<PublicEvent> {
     const result = await this.events.update(id, changes);
-    if (result === 'duplicate') throw duplicateCode();
-    if (!result) throw notFound();
+    if (result === 'no_event') throw notFound();
+    if (result === 'no_section') throw new HttpError(404, 'Ticket section not found');
     return toPublicEvent(result);
   }
 
@@ -52,9 +66,13 @@ export class EventsService {
     if (!result) throw notFound();
   }
 
-  async addSeats(id: number, seats: number): Promise<PublicEvent> {
-    const updated = await this.events.addSeats(id, seats);
+  async addSeats(eventId: number, sectionId: number, seats: number): Promise<PublicEvent> {
+    const updated = await this.events.addSeats(eventId, sectionId, seats);
     if (!updated) throw notFound();
     return toPublicEvent(updated);
+  }
+
+  thumbnail(id: number) {
+    return this.events.thumbnail(id);
   }
 }
