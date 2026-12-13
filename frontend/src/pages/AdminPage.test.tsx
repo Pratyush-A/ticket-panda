@@ -178,6 +178,18 @@ describe('admin page', () => {
     expect(within(dialog).getByText('seatsAvailable: Seats are required')).toBeInTheDocument();
   });
 
+  it('shows what a group price comes to in total and what it saves, so nobody has to do the sum', async () => {
+    mockFetch({ ...me, ...list() });
+    renderApp('/admin', boss);
+    const dialog = await openAdd();
+    const first = within(dialog).getByRole('group', { name: 'Section 1' });
+    await userEvent.type(within(first).getByLabelText('Price per ticket (₹)'), '300');
+    await userEvent.click(within(first).getByRole('button', { name: 'Add group price' }));
+    await userEvent.type(within(first).getByLabelText('Group of at least'), '2');
+    await userEvent.type(within(first).getByLabelText('Price each for the group (₹)'), '285');
+    expect(within(first).getByText('₹570 for 2 tickets, saves ₹30')).toBeInTheDocument();
+  });
+
   it('shows the thumbnail button as a button with a clear label', async () => {
     mockFetch({ ...me, ...list() });
     renderApp('/admin', boss);

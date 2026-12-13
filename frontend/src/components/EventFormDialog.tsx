@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { createEvent, thumbnailSrc, updateEvent } from '../api/endpoints';
 import type { ApiError } from '../api/client';
 import type { EventItem } from '../api/types';
-import { CATEGORIES, STATES, categoryLabel } from '../lib/format';
+import { CATEGORIES, STATES, categoryLabel, formatPaise } from '../lib/format';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Field';
@@ -42,6 +42,17 @@ interface Props {
   event?: EventItem;
   onSaved: (event: EventItem) => void;
   onClose: () => void;
+}
+
+/** "₹570 for 2 tickets, saves ₹30": the group's total next to the single-ticket total, so the admin sees the discount. */
+function groupHint(section: SectionRow, group: GroupRow): string | undefined {
+  const size = Number(group.min);
+  const each = Number(group.rupees);
+  const single = Number(section.rupees);
+  if (!Number.isInteger(size) || size < 2 || group.rupees.trim() === '' || !Number.isFinite(each) || each < 0) return undefined;
+  const total = formatPaise(Math.round(each * 100) * size);
+  const saving = Number.isFinite(single) && section.rupees.trim() !== '' ? Math.round(single * 100) * size - Math.round(each * 100) * size : 0;
+  return `${total} for ${size} tickets${saving > 0 ? `, saves ${formatPaise(saving)}` : ''}`;
 }
 
 const readAsDataUrl = (file: File) =>
@@ -202,7 +213,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         <div className="space-y-3">
           <p className="text-[15px] font-semibold">Tickets</p>
           <p className="text-sm text-ink-2">
-            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when someone books that many tickets or more in one go.
+            Each section, such as Corner A or Balcony, has its own seats and price. Add a group price to give a discount when someone books that many tickets or more in one go. Enter the price for each ticket: 2 tickets at ₹285 each cost ₹570.
           </p>
           {sections.map((s, i) => (
             <fieldset key={s.key} className="space-y-3 rounded-xl p-4 ring-1 ring-line">
@@ -253,6 +264,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
                     value={g.rupees}
                     onChange={(e) => patchGroup(s.key, g.key, { rupees: e.target.value })}
                     error={fields[`sections.${i}.groupPrices.${j}.pricePaise`]}
+                    hint={groupHint(s, g)}
                   />
                   <Button variant="quiet" onClick={() => patchSection(s.key, { groups: s.groups.filter((x) => x.key !== g.key) })}>
                     Remove group price
