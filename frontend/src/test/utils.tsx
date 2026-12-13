@@ -19,8 +19,8 @@ export function mockFetch(routes: Record<string, Handler>) {
   return fn;
 }
 
-export const asha = { id: 1, name: 'Asha Rao', email: 'asha@example.com', role: 'USER' as const };
-export const boss = { id: 2, name: 'Boss', email: 'boss@example.com', role: 'ADMIN' as const };
+export const asha = { id: 1, name: 'Asha Rao', email: null as string | null, phone: '919876543210' as string | null, role: 'USER' as const };
+export const boss = { id: 2, name: 'Boss', email: 'boss@example.com' as string | null, phone: null as string | null, role: 'ADMIN' as const };
 
 export const TOKEN_KEY = 'ticketpanda.token';
 
