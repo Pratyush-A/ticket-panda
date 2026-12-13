@@ -47,7 +47,9 @@ export class EventsService {
   }
 
   async delete(id: number): Promise<void> {
-    if (!(await this.events.delete(id))) throw notFound();
+    const result = await this.events.delete(id);
+    if (result === 'has_bookings') throw new HttpError(409, 'This event has bookings, so it cannot be deleted');
+    if (!result) throw notFound();
   }
 
   async addSeats(id: number, seats: number): Promise<PublicEvent> {

@@ -34,6 +34,8 @@ export interface SearchFilters {
 }
 
 const UNIQUE_VIOLATION = '23505';
+// RESTRICT reports 23001; a plain foreign key reports 23503. Either means rows still point at this event.
+const BLOCKED_BY_REFERENCE = ['23001', '23503'];
 
 /** Only SQL lives here. */
 export class EventsRepo {
@@ -94,9 +96,15 @@ export class EventsRepo {
     }
   }
 
-  async delete(id: number): Promise<boolean> {
-    const result = await this.db.query('DELETE FROM events WHERE id = $1', [id]);
-    return result.rowCount === 1;
+  /** Returns 'has_bookings' when the foreign key blocks the delete, false when there is no such event. */
+  async delete(id: number): Promise<boolean | 'has_bookings'> {
+    try {
+      const result = await this.db.query('DELETE FROM events WHERE id = $1', [id]);
+      return result.rowCount === 1;
+    } catch (err) {
+      if (BLOCKED_BY_REFERENCE.includes((err as { code?: string }).code ?? '')) return 'has_bookings';
+      throw err;
+    }
   }
 
   /** One atomic UPDATE, so two admins adding seats at once never overwrite each other. */

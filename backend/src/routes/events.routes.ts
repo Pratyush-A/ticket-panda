@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { parse, parseId } from '../common/validate.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireAdmin } from '../middleware/require-admin.js';
+import type { BookingsService } from '../services/bookings.service.js';
 import type { EventsService } from '../services/events.service.js';
 
 const CATEGORIES = ['concert', 'conference', 'sports', 'theatre'] as const;
@@ -38,7 +39,11 @@ const searchSchema = z.object({
   maxPrice: z.coerce.number().int().min(0).optional(),
 });
 
-export function eventsRoutes(events: EventsService, jwtSecret: string): Router {
+const bookSchema = z.object({
+  tickets: z.number({ error: 'Tickets must be a whole number' }).int('Tickets must be a whole number').min(1, 'Book at least 1 ticket'),
+});
+
+export function eventsRoutes(events: EventsService, bookings: BookingsService, jwtSecret: string): Router {
   const router = Router();
   router.use(authenticate(jwtSecret));
 
@@ -72,6 +77,14 @@ export function eventsRoutes(events: EventsService, jwtSecret: string): Router {
     try {
       await events.delete(parseId(req.params.id));
       res.status(204).end();
+    } catch (e) { next(e); }
+  });
+
+  router.post('/:id/book', async (req, res, next) => {
+    try {
+      const id = parseId(req.params.id);
+      const { tickets } = parse(bookSchema, req.body);
+      res.status(201).json({ booking: await bookings.book(req.user!.id, id, tickets) });
     } catch (e) { next(e); }
   });
 
