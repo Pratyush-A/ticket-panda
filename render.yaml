@@ -1,0 +1,30 @@
+# Render Blueprint for the API. The database is Supabase, so there is no database block here.
+services:
+  - type: web
+    name: ticketpanda-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    # typescript is a dev dependency, so install those too before compiling.
+    buildCommand: npm ci --include=dev && npm run build
+    # Migrations run when the server starts; the admin is created or refreshed first.
+    startCommand: npm run seed:admin:prod && npm start
+    healthCheckPath: /api/health
+    # Deploy only when the commit's GitHub checks (the CI workflow) have passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # Typed into the Render dashboard, never committed:
+      - key: DATABASE_URL # Supabase Session pooler string (Render has no IPv6)
+        sync: false
+      - key: CORS_ORIGINS # the Vercel address of the frontend
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
