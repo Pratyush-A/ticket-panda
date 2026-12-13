@@ -1,5 +1,5 @@
 import { api, API_URL } from './index';
-import type { AdminBooking, Booking, BookingWithEvent, EventItem, GroupPrice, SearchFilters, User, Venue } from './types';
+import type { AdminBooking, Booking, BookingWithEvent, EventItem, GroupPrice, SearchFilters, SeatMap, User, Venue } from './types';
 
 interface AuthResponse {
   token: string;
@@ -31,8 +31,10 @@ export const filterOptions = () => api.request<{ cities: string[]; states: strin
 /** The full address of a thumbnail, or undefined when the event has none. */
 export const thumbnailSrc = (event: Pick<EventItem, 'thumbnailUrl'>): string | undefined => (event.thumbnailUrl ? `${API_URL}${event.thumbnailUrl}` : undefined);
 
-export const bookTickets = (eventId: number, sectionId: number, tickets: number) =>
-  api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, { sectionId, tickets });
+export const bookTickets = (eventId: number, sectionId: number, tickets: number, seats?: string[]) =>
+  api.request<{ booking: Booking }>('POST', `/api/events/${eventId}/book`, seats ? { sectionId, tickets, seats } : { sectionId, tickets });
+/** A movie's layers and taken seats. */
+export const getSeatMap = (eventId: number) => api.request<{ seatMap: SeatMap }>('GET', `/api/events/${eventId}/seats`);
 /** Admin only: every customer's bookings. */
 export const adminBookings = () => api.request<{ bookings: AdminBooking[] }>('GET', '/api/bookings');
 export const myBookings = () => api.request<{ bookings: BookingWithEvent[] }>('GET', '/api/bookings/me');

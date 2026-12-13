@@ -42,6 +42,8 @@ export interface EventItem {
   code: string;
   name: string;
   category: string;
+  /** The screen a movie runs on (1 to 3); null for other events. */
+  screen: number | null;
   startsAt: string;
   venue: Venue;
   /** A path on the API, or null when the admin added no picture. */
@@ -58,6 +60,8 @@ export interface Booking {
   eventId: number;
   section: { id: number; name?: string };
   tickets: number;
+  /** The seats of a movie booking; empty for other events. */
+  seats: string[];
   pricePaise: number;
   totalPaise: number;
   status: 'confirmed' | 'cancelled';
@@ -89,4 +93,11 @@ export interface SearchFilters {
   to?: string;
   minPrice?: number | string;
   maxPrice?: number | string;
+}
+
+/** A movie's three layers and the seats already taken. */
+export interface SeatMap {
+  screen: number;
+  layers: { sectionId: number; name: string }[];
+  taken: string[];
 }

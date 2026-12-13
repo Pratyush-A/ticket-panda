@@ -11,6 +11,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   conference: 'Conference',
   sports: 'Sports',
   theatre: 'Theatre',
+  movie: 'Movie',
 };
 
 /** Screens never show the raw category code. */
