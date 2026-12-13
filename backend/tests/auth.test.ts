@@ -64,15 +64,21 @@ describe('passwordless customer auth', () => {
       expect(res.body.error).toMatch(/already has an account/i);
     });
 
-    it('answers a login for an unknown number exactly like a known one, and sends nothing', async () => {
+    it('sends a code for a login with a number that has no account, and says it is a new account', async () => {
+      const res = await requestCode({ purpose: 'login', phone: '+91 90000 00000' });
+      expect(res.status).toBe(202);
+      expect(res.body.newAccount).toBe(true);
+      expect(t.sender.sent).toHaveLength(1);
+      expect(t.sender.last.phone).toBe('919000000000');
+      expect(t.sender.last.code).toMatch(/^\d{6}$/);
+    });
+
+    it('does not call a known number a new account', async () => {
       await signUp();
       await age(31);
-      const known = await requestCode({ purpose: 'login', phone: PHONE });
-      const before = t.sender.sent.length;
-      const unknown = await requestCode({ purpose: 'login', phone: '+91 90000 00000' });
-      expect(unknown.status).toBe(known.status);
-      expect(unknown.body).toEqual(known.body);
-      expect(t.sender.sent).toHaveLength(before);
+      const res = await requestCode({ purpose: 'login', phone: PHONE });
+      expect(res.status).toBe(202);
+      expect(res.body.newAccount).toBe(false);
     });
 
     it('makes the person wait before asking for another code, and says how long', async () => {
@@ -233,6 +239,53 @@ describe('passwordless customer auth', () => {
       await requestCode({ purpose: 'login', phone: PHONE });
       const res = await verify({ purpose: 'login', phone: PHONE, code: t.sender.last.code === '000000' ? '000001' : '000000' });
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe('a new number that starts on the login screen', () => {
+    const NEW = '+91 90000 00000';
+
+    it('creates the account with the right code and a name, and signs the person in', async () => {
+      await requestCode({ purpose: 'login', phone: NEW });
+      const res = await verify({ purpose: 'login', phone: NEW, code: t.sender.last.code, name: 'Ravi Kumar' });
+      expect(res.status).toBe(201);
+      expect(res.body.user).toMatchObject({ name: 'Ravi Kumar', phone: '919000000000', role: 'USER' });
+      expect(res.body.token).toEqual(expect.any(String));
+      expect(await t.db.query(`SELECT 1 FROM users WHERE phone = '919000000000'`).then((r) => r.rowCount)).toBe(1);
+    });
+
+    it('asks for a name, and keeps the code usable, when none was given', async () => {
+      await requestCode({ purpose: 'login', phone: NEW });
+      const code = t.sender.last.code;
+      const missing = await verify({ purpose: 'login', phone: NEW, code });
+      expect(missing.status).toBe(400);
+      expect(missing.body.fields.name).toMatch(/name/i);
+      expect(await t.db.query(`SELECT 1 FROM users WHERE phone = '919000000000'`).then((r) => r.rowCount)).toBe(0);
+      const ok = await verify({ purpose: 'login', phone: NEW, code, name: 'Ravi Kumar' });
+      expect(ok.status).toBe(201);
+    });
+
+    it('creates nothing when the code is wrong', async () => {
+      await requestCode({ purpose: 'login', phone: NEW });
+      const wrong = t.sender.last.code === '000000' ? '000001' : '000000';
+      const res = await verify({ purpose: 'login', phone: NEW, code: wrong, name: 'Ravi Kumar' });
+      expect(res.status).toBe(400);
+      expect(await t.db.query(`SELECT 1 FROM users WHERE phone = '919000000000'`).then((r) => r.rowCount)).toBe(0);
+    });
+
+    it('ignores a name for a number that already has an account', async () => {
+      await signUp('Asha Rao');
+      await age(31);
+      await requestCode({ purpose: 'login', phone: PHONE });
+      const res = await verify({ purpose: 'login', phone: PHONE, code: t.sender.last.code, name: 'Someone Else' });
+      expect(res.status).toBe(200);
+      expect(res.body.user.name).toBe('Asha Rao');
+    });
+
+    it('still limits how often codes can be asked for a new number', async () => {
+      await requestCode({ purpose: 'login', phone: NEW });
+      const again = await requestCode({ purpose: 'login', phone: NEW });
+      expect(again.status).toBe(429);
     });
   });
 
