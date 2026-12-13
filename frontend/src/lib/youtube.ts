@@ -16,8 +16,8 @@ export function youtubeId(address: string): string | null {
  * The privacy-friendly player address (no tracking cookies until played). Browsers only let a video start
  * by itself when it is muted, so autoplay is always sent with mute unless the person can unmute.
  */
-export function embedUrl(id: string, options: { autoplay?: boolean; mute?: boolean } = {}): string {
-  const extra = `${options.autoplay ? '&autoplay=1' : ''}${options.mute ? '&mute=1' : ''}`;
+export function embedUrl(id: string, options: { autoplay?: boolean; mute?: boolean; api?: boolean } = {}): string {
+  const extra = `${options.autoplay ? '&autoplay=1' : ''}${options.mute ? '&mute=1' : ''}${options.api ? '&enablejsapi=1' : ''}`;
   return `https://www.youtube-nocookie.com/embed/${id}?rel=0${extra}&playsinline=1`;
 }
 

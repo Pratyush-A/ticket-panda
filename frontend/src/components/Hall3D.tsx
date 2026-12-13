@@ -1,6 +1,6 @@
-import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Html, OrbitControls } from '@react-three/drei';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Vector3 } from 'three';
 import { layerRows, ROWS_PER_LAYER, SEATS_PER_ROW } from '../lib/hall';
 import { embedUrl, watchPage, youtubeId } from '../lib/youtube';
@@ -114,7 +114,63 @@ function Rig({ seat }: { seat: string | null }) {
   return null;
 }
 
-function Scene({ taken, selected, onToggle, trailerId, hideSeat }: Pick<Props, 'taken' | 'selected' | 'onToggle'> & { trailerId: string | null; hideSeat: string | null }) {
+const VIDEO_W = 640;
+const VIDEO_H = 269;
+/** The four corners of the screen's front face, clockwise from the top left. */
+const SCREEN_CORNERS = [new Vector3(-5, 5.3, -2.12), new Vector3(5, 5.3, -2.12), new Vector3(5, 1.1, -2.12), new Vector3(-5, 1.1, -2.12)];
+
+/** The CSS matrix3d that stretches a VIDEO_W x VIDEO_H box onto four points on the page (a homography, solved by elimination). */
+function homography(dst: { x: number; y: number }[]): string {
+  const src = [[0, 0], [VIDEO_W, 0], [VIDEO_W, VIDEO_H], [0, VIDEO_H]] as const;
+  const a: number[][] = [];
+  src.forEach(([x, y], i) => {
+    const { x: u, y: v } = dst[i]!;
+    a.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+    a.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  });
+  for (let c = 0; c < 8; c += 1) {
+    let pivot = c;
+    for (let r = c + 1; r < 8; r += 1) if (Math.abs(a[r]![c]!) > Math.abs(a[pivot]![c]!)) pivot = r;
+    [a[c], a[pivot]] = [a[pivot]!, a[c]!];
+    const d = a[c]![c]!;
+    if (Math.abs(d) < 1e-9) return 'none';
+    for (let k = c; k < 9; k += 1) a[c]![k]! /= d;
+    for (let r = 0; r < 8; r += 1) {
+      if (r === c) continue;
+      const f = a[r]![c]!;
+      for (let k = c; k < 9; k += 1) a[r]![k]! -= f * a[c]![k]!;
+    }
+  }
+  const [h11, h12, h13, h21, h22, h23, h31, h32] = a.map((row) => row[8]!) as [number, number, number, number, number, number, number, number];
+  return `matrix3d(${h11},${h21},0,${h31},${h12},${h22},0,${h32},0,0,1,0,${h13},${h23},0,1)`;
+}
+
+/**
+ * Keeps a page element (the video) glued to the 3D screen: every frame the screen's corners are projected onto the
+ * page and the element is stretched onto them. Hidden when the screen is behind the camera.
+ */
+function ScreenVideo({ target }: { target: RefObject<HTMLDivElement | null> }) {
+  useFrame(({ camera, gl }) => {
+    const el = target.current;
+    if (!el) return;
+    const w = gl.domElement.clientWidth;
+    const h = gl.domElement.clientHeight;
+    const points = SCREEN_CORNERS.map((c) => {
+      const inCamera = c.clone().applyMatrix4(camera.matrixWorldInverse);
+      const p = c.clone().project(camera);
+      return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, visible: inCamera.z < -0.2 };
+    });
+    if (points.some((p) => !p.visible)) {
+      el.style.visibility = 'hidden';
+      return;
+    }
+    el.style.visibility = 'visible';
+    el.style.transform = homography(points);
+  });
+  return null;
+}
+
+function Scene({ taken, selected, onToggle, hideSeat }: Pick<Props, 'taken' | 'selected' | 'onToggle'> & { hideSeat: string | null }) {
   const seats = useMemo(
     () => [0, 1, 2].flatMap((layer) => layerRows(layer).flatMap((row, r) => row.seats.map((name, i) => ({ name, layer, at: place(layer, r, i) })))),
     [],
@@ -129,19 +185,6 @@ function Scene({ taken, selected, onToggle, trailerId, hideSeat }: Pick<Props, '
         <boxGeometry args={[10, 4.2, 0.15]} />
         <meshStandardMaterial color="#f4f1ea" emissive="#d9d4c6" emissiveIntensity={0.6} />
       </mesh>
-      {trailerId && (
-        <Html transform position={[0, 3.2, -2.1]} scale={0.015625}>
-          <iframe
-            width={640}
-            height={269}
-            src={embedUrl(trailerId, { autoplay: true, mute: true })}
-            title="Trailer on the screen"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            referrerPolicy="strict-origin-when-cross-origin"
-            style={{ border: 0, background: '#191713' }}
-          />
-        </Html>
-      )}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 8]}>
         <planeGeometry args={[16, 26]} />
         <meshStandardMaterial color="#34383f" />
@@ -170,6 +213,9 @@ export default function Hall3D(props: Props) {
   const [immersive, setImmersive] = useState(false);
   const [fromSeat, setFromSeat] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<HTMLIFrameElement>(null);
+  const [muted, setMuted] = useState(true);
   const trailerId = props.trailerUrl ? youtubeId(props.trailerUrl) : null;
   const seat = props.selected[0] ?? null;
   const viewing = fromSeat && seat ? seat : null;
@@ -201,12 +247,27 @@ export default function Hall3D(props: Props) {
           Immersive view
         </Button>
       )}
+      {immersive && trailerId && (
+        <Button variant="secondary" onClick={toggleSound}>
+          {muted ? 'Unmute' : 'Mute'}
+        </Button>
+      )}
     </div>
   );
 
+  /** Mute or unmute the trailer by messaging the player (it is loaded with the JS API switched on). */
+  function toggleSound() {
+    const next = !muted;
+    const send = (func: string) => playerRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+    send(next ? 'mute' : 'unMute');
+    if (!next) send('playVideo');
+    setMuted(next);
+  }
+
   const canvas = (
     <Canvas camera={{ position: [0, 9, 24], fov: 55 }}>
-      <Scene taken={props.taken} selected={props.selected} onToggle={props.onToggle} trailerId={immersive ? trailerId : null} hideSeat={viewing} />
+      <Scene taken={props.taken} selected={props.selected} onToggle={props.onToggle} hideSeat={viewing} />
+      {immersive && trailerId && <ScreenVideo target={videoRef} />}
       <OrbitControls makeDefault maxPolarAngle={Math.PI / 2.1} />
       <Rig seat={viewing} />
     </Canvas>
@@ -234,6 +295,22 @@ export default function Hall3D(props: Props) {
     return (
       <div ref={boxRef} className="fixed inset-0 z-[60]" style={{ background: "#191713" }} data-testid="immersive">
         <div className="absolute inset-0">{canvas}</div>
+        {trailerId && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div ref={videoRef} style={{ position: 'absolute', left: 0, top: 0, width: VIDEO_W, height: VIDEO_H, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: 'auto' }}>
+              <iframe
+                ref={playerRef}
+                width={VIDEO_W}
+                height={VIDEO_H}
+                src={embedUrl(trailerId, { autoplay: true, mute: true, api: true })}
+                title="Trailer on the screen"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+                style={{ border: 0, background: '#191713' }}
+              />
+            </div>
+          </div>
+        )}
         <div className="absolute left-3 top-3 flex flex-wrap items-center gap-2 rounded-xl bg-card/90 p-2">
           {controls}
           <Button variant="quiet" onClick={() => setImmersive(false)}>
@@ -244,7 +321,7 @@ export default function Hall3D(props: Props) {
           {status}
           {trailerId ? (
             <p className="text-sm text-ink-2">
-              Trailer playing on the screen (muted). Not showing?{' '}
+              Trailer playing on the screen (press Unmute for sound). Not showing?{' '}
               <a className="underline" href={watchPage(trailerId)} target="_blank" rel="noreferrer">Watch it on YouTube</a>.
             </p>
           ) : (
