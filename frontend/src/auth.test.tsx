@@ -18,7 +18,7 @@ describe('signing in and out', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Upcoming events' })).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBe('abc');
-    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toEqual({ email: 'asha@example.com', password: 'correct-horse-9' });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({ email: 'asha@example.com', password: 'correct-horse-9' });
   });
 
   it('shows the server message when the password is wrong and stores nothing', async () => {

@@ -1,7 +1,30 @@
+import { Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthContext';
+import { RequireAdmin, RequireAuth } from './auth/guards';
+import { AppShell } from './components/AppShell';
+import AdminPage from './pages/AdminPage';
+import AuthPage from './pages/AuthPage';
+import BookingsPage from './pages/BookingsPage';
+import EventsPage from './pages/EventsPage';
+import NotFoundPage from './pages/NotFoundPage';
+
 export default function App() {
   return (
-    <main className="mx-auto max-w-5xl p-6">
-      <h1 className="text-2xl font-semibold">TicketPanda</h1>
-    </main>
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<AuthPage mode="login" />} />
+        <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route index element={<EventsPage />} />
+            <Route path="bookings" element={<BookingsPage />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="admin" element={<AdminPage />} />
+            </Route>
+          </Route>
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </AuthProvider>
   );
 }
