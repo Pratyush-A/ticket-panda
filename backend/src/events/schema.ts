@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cheapestTotal } from '../pricing.js';
+import { watchUrl, youtubeId } from '../youtube.js';
 import { LAYER_COUNT, SCREENS, SEATS_PER_LAYER, SEAT_NAME } from '../halls.js';
 
 export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'movie'] as const;
@@ -98,6 +99,17 @@ const uniqueNames = (sections: { name: string }[], ctx: z.RefinementCtx) => {
 
 const screen = z.number({ error: 'Choose screen 1, 2 or 3' }).int('Choose screen 1, 2 or 3').refine((n) => (SCREENS as readonly number[]).includes(n), 'Choose screen 1, 2 or 3');
 
+const trailer = z
+  .string({ error: 'Enter a YouTube address' })
+  .transform((value, ctx) => {
+    const id = youtubeId(value);
+    if (!id) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a YouTube address, such as https://youtu.be/abc123XYZ_0' });
+      return z.NEVER;
+    }
+    return watchUrl(id);
+  });
+
 export const createEventSchema = z
   .object({
     name: text('Name'),
@@ -107,10 +119,12 @@ export const createEventSchema = z
     sections: z.array(newSection).min(1, 'Add at least one ticket section').max(MAX_SECTIONS, `Use at most ${MAX_SECTIONS} sections`).superRefine(uniqueNames),
     thumbnail: thumbnail.optional(),
     screen: z.number().optional(),
+    trailerUrl: trailer.optional(),
   })
   .superRefine((e, ctx) => {
     if (e.category !== 'movie') {
       if (e.screen !== undefined) ctx.addIssue({ code: 'custom', path: ['screen'], message: 'Only a movie has a screen' });
+      if (e.trailerUrl !== undefined) ctx.addIssue({ code: 'custom', path: ['trailerUrl'], message: 'Only a movie has a trailer' });
       return;
     }
     // A movie runs on a screen with three layers of 50 seats: the shape is fixed so the seat map always fits.
@@ -128,6 +142,7 @@ export const changeEventSchema = z.object({
   sections: z.array(sectionPricing).min(1).max(MAX_SECTIONS).optional(),
   thumbnail: thumbnail.nullable().optional(),
   screen: screen.optional(),
+  trailerUrl: trailer.nullable().optional(),
 });
 
 export const addSeatsSchema = z.object({

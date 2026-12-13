@@ -10,6 +10,8 @@ export interface PublicEvent {
   category: string;
   /** The screen a movie runs on (1 to 3); null for other events. */
   screen: number | null;
+  /** A movie's YouTube trailer, or null. */
+  trailerUrl: string | null;
   startsAt: string;
   venue: { name: string; addressLine1: string; addressLine2: string; addressLine3: string; city: string; state: string; pincode: string };
   thumbnailUrl: string | null;
@@ -31,6 +33,7 @@ export const toPublicEvent = (e: EventRow): PublicEvent => ({
   name: e.name,
   category: e.category,
   screen: e.screen,
+  trailerUrl: e.trailer_url,
   startsAt: e.starts_at.toISOString(),
   venue: { name: e.venue, addressLine1: e.address_line1, addressLine2: e.address_line2, addressLine3: e.address_line3, city: e.city, state: e.state, pincode: e.pincode },
   // The number in the address changes whenever the picture does, so browsers never show an old one.
@@ -65,6 +68,7 @@ export class EventsService {
     if (changes.category !== undefined && (changes.category === 'movie') !== (current.category === 'movie')) {
       throw new HttpError(409, 'A movie cannot be changed into another kind of event, or the other way round');
     }
+    if (changes.trailerUrl !== undefined && current.category !== 'movie') throw new HttpError(400, 'Please fix the highlighted fields', { trailerUrl: 'Only a movie has a trailer' });
     if (changes.screen !== undefined && current.category !== 'movie') throw new HttpError(400, 'Please fix the highlighted fields', { screen: 'Only a movie has a screen' });
     const result = await this.events.update(id, changes);
     if (result === 'no_event') throw notFound();
