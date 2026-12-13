@@ -102,6 +102,15 @@
     @apply border-danger;
   }
 }
+/* A drop-down with our own arrow, so it lines up the same in every browser. */
+@utility select {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23191713' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 1rem;
+}
 @utility chip {
   @apply inline-flex min-h-11 shrink-0 items-center gap-2 rounded-[10px] border border-edge bg-card px-4 text-[15px] font-medium text-ink transition-[color,background-color,border-color,transform] duration-100 ease-out select-none hover:border-ink-2 active:scale-[0.97];
   /* Selected: a pale pine tint with a pine edge, so it reads without colour too. */

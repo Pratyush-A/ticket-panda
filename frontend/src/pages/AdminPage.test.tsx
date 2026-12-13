@@ -165,6 +165,28 @@ describe('admin page', () => {
     });
   });
 
+  it('lists a server message that has no box of its own instead of leaving the form looking fine', async () => {
+    mockFetch({
+      ...me,
+      ...list(),
+      'POST /api/events': () => ({ status: 400, body: { error: 'Please fix the highlighted fields', fields: { pricePaise: 'Price is required', seatsAvailable: 'Seats are required' } } }),
+    });
+    renderApp('/admin', boss);
+    const dialog = await openAdd();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add event' }));
+    expect(await within(dialog).findByText('pricePaise: Price is required')).toBeInTheDocument();
+    expect(within(dialog).getByText('seatsAvailable: Seats are required')).toBeInTheDocument();
+  });
+
+  it('shows the thumbnail button as a button with a clear label', async () => {
+    mockFetch({ ...me, ...list() });
+    renderApp('/admin', boss);
+    const dialog = await openAdd();
+    expect(within(dialog).getByText('Add thumbnail')).toBeVisible();
+    await userEvent.upload(within(dialog).getByLabelText('Thumbnail image'), pngFile());
+    expect(await within(dialog).findByText('Change picture')).toBeInTheDocument();
+  });
+
   describe('editing an event', () => {
     const existing = () =>
       makeEvent({

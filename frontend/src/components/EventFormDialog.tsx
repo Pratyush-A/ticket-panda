@@ -93,6 +93,13 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
   const [message, setMessage] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
 
+  // Server messages that no box above shows, so a refusal never says "fix the highlighted fields" with nothing highlighted.
+  const placed = (key: string) =>
+    /^(name|category|startsAt|thumbnail|sections)$/.test(key) ||
+    /^venue\.(name|addressLine[123]|city|state|pincode)$/.test(key) ||
+    /^sections\.\d+\.(name|seats|pricePaise|groupPrices|groupPrices\.\d+\.(minTickets|pricePaise))$/.test(key);
+  const unplaced = Object.entries(fields).filter(([key]) => !placed(key));
+
   const set = (key: keyof typeof v) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [key]: e.target.value });
   const patchSection = (key: number, patch: Partial<SectionRow>) => setSections((list) => list.map((s) => (s.key === key ? { ...s, ...patch } : s)));
   const patchGroup = (sectionKey: number, groupKey: number, patch: Partial<GroupRow>) =>
@@ -277,10 +284,10 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
           <p className="text-[15px] font-semibold">Thumbnail</p>
           {shownPicture && <img src={shownPicture} alt="Thumbnail preview" className="max-h-48 rounded-xl ring-1 ring-line" />}
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="thumbnail-file" className="sr-only">
-              Thumbnail image
+            <input id="thumbnail-file" type="file" aria-label="Thumbnail image" accept={PICTURE_TYPES.join(',')} onChange={(e) => void choosePicture(e)} className="peer sr-only" />
+            <label htmlFor="thumbnail-file" className="btn-line cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-ink/40">
+              {shownPicture ? 'Change picture' : 'Add thumbnail'}
             </label>
-            <input id="thumbnail-file" type="file" accept={PICTURE_TYPES.join(',')} onChange={(e) => void choosePicture(e)} className="text-sm" />
             {shownPicture && (
               <Button variant="quiet" onClick={() => setPicture(null)}>
                 Remove thumbnail
@@ -295,6 +302,15 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
           <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">
             {message}
           </p>
+        )}
+        {unplaced.length > 0 && (
+          <ul className="space-y-1 text-sm text-danger">
+            {unplaced.map(([key, text]) => (
+              <li key={key}>
+                {key.replace(/\./g, ' › ')}: {text}
+              </li>
+            ))}
+          </ul>
         )}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="quiet" onClick={onClose}>

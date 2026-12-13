@@ -16,7 +16,7 @@ export function Select({ label, options, error, className = '', ...select }: Sel
       <label htmlFor={id} className="block text-[15px] font-medium">
         {label}
       </label>
-      <select id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? messageId : undefined} className={`input ${className}`} {...select}>
+      <select id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? messageId : undefined} className={`input select ${className}`} {...select}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
