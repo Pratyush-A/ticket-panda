@@ -29,7 +29,7 @@ export class OtpService {
     private readonly config: Config,
   ) {}
 
-  async requestCode(purpose: Purpose, rawPhone: string, rawName?: string): Promise<{ sent: true; expiresInSeconds: number; resendAfterSeconds: number }> {
+  async requestCode(purpose: Purpose, rawPhone: string, rawName?: string): Promise<{ sent: true; expiresInSeconds: number; resendAfterSeconds: number; newAccount: boolean }> {
     const phone = normalizePhone(rawPhone);
     const name = rawName?.trim() ?? '';
     if (purpose === 'signup' && !name) throw new HttpError(400, 'Please fix the highlighted fields', { name: 'Name is required' });
@@ -38,9 +38,9 @@ export class OtpService {
     const existing = await this.users.findByPhone(phone);
     if (purpose === 'signup' && existing) throw new HttpError(409, HAS_ACCOUNT);
 
-    const answer = { sent: true as const, expiresInSeconds: CODE_TTL_SECONDS, resendAfterSeconds: RESEND_AFTER_SECONDS };
-    // Logging in with a number that has no account looks exactly like success, so nobody can probe who has an account.
-    if (purpose === 'login' && !existing) return answer;
+    // A login with a number that has no account is really a sign-up: the code is sent as usual, and the screen is told
+    // so it can ask for a name. (This does reveal whether a number has an account; the person asked for exactly that.)
+    const answer = { sent: true as const, expiresInSeconds: CODE_TTL_SECONDS, resendAfterSeconds: RESEND_AFTER_SECONDS, newAccount: purpose === 'login' && !existing };
 
     const activity = await this.otp.recentActivity(phone, RESEND_AFTER_SECONDS);
     if (activity.waitSeconds > 0) {
@@ -61,7 +61,7 @@ export class OtpService {
     return answer;
   }
 
-  async verifyCode(purpose: Purpose, rawPhone: string, code: string): Promise<AuthResult> {
+  async verifyCode(purpose: Purpose, rawPhone: string, code: string, rawName?: string): Promise<AuthResult & { created: boolean }> {
     const phone = normalizePhone(rawPhone);
     const row = await this.otp.findActive(phone, purpose);
     if (!row) throw new HttpError(400, BAD_CODE);
@@ -71,16 +71,28 @@ export class OtpService {
       if ((await this.otp.addFailedAttempt(row.id)) >= MAX_ATTEMPTS) await this.otp.consume(row.id);
       throw new HttpError(400, BAD_CODE);
     }
+
+    const name = rawName?.trim() ?? '';
+    const existing = purpose === 'login' ? await this.users.findByPhone(phone) : undefined;
+    // A login for a number with no account becomes a sign-up, which needs a name. Ask before the code is used up.
+    if (purpose === 'login' && !existing) {
+      if (!name) throw new HttpError(400, 'Please fix the highlighted fields', { name: 'Enter your name to create your account' });
+      if (name.length > 100) throw new HttpError(400, 'Please fix the highlighted fields', { name: 'Use 100 characters or fewer' });
+    }
     if (!(await this.otp.consume(row.id))) throw new HttpError(400, BAD_CODE);
 
     if (purpose === 'signup') {
       const user = await this.users.createCustomer(row.name ?? 'Guest', phone);
       if (!user) throw new HttpError(409, HAS_ACCOUNT);
-      return this.auth.issueSession(user);
+      return { ...this.auth.issueSession(user), created: true };
     }
-    const user = await this.users.findByPhone(phone);
-    if (!user) throw new HttpError(400, BAD_CODE);
-    return this.auth.issueSession(user);
+    if (existing) return { ...this.auth.issueSession(existing), created: false };
+    const created = await this.users.createCustomer(name, phone);
+    if (created) return { ...this.auth.issueSession(created), created: true };
+    // Someone else made the account a moment ago: sign in to it.
+    const now = await this.users.findByPhone(phone);
+    if (!now) throw new HttpError(400, BAD_CODE);
+    return { ...this.auth.issueSession(now), created: false };
   }
 
   /** A keyed hash: even someone who reads the table cannot turn a hash back into one of a million codes without the key. */

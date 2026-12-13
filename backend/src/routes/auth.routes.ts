@@ -15,6 +15,8 @@ const verifySchema = z.object({
   purpose,
   phone: z.string().trim().min(1, 'Enter your mobile number').max(30, 'Enter a valid mobile number'),
   code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+  // Only used when a login turns out to be a new number: the name for the new account.
+  name: z.string().optional(),
 });
 // The admin's password login. Customers never have a password.
 const loginSchema = z.object({ email: z.string().trim().min(1), password: z.string().min(1) });
@@ -31,9 +33,9 @@ export function authRoutes(auth: AuthService, otp: OtpService, jwtSecret: string
 
   router.post('/otp/verify', async (req, res, next) => {
     try {
-      const { purpose, phone, code } = parse(verifySchema, req.body);
-      const result = await otp.verifyCode(purpose, phone, code);
-      res.status(purpose === 'signup' ? 201 : 200).json(result);
+      const { purpose, phone, code, name } = parse(verifySchema, req.body);
+      const { created, ...session } = await otp.verifyCode(purpose, phone, code, name);
+      res.status(created ? 201 : 200).json(session);
     } catch (e) { next(e); }
   });
 
