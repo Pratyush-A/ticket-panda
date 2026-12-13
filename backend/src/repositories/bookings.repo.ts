@@ -1,3 +1,4 @@
+import { cheapestTotal } from '../pricing.js';
 import type { Db } from '../db/pool.js';
 
 export interface BookingRow {
@@ -50,14 +51,11 @@ export class BookingsRepo {
       await client.query('BEGIN');
       // One conditional UPDATE takes the seats only if the section belongs to this upcoming event and enough are left.
       // Concurrent bookers queue on the row lock; each re-checks the seats after the one before.
-      // It also works out the price per ticket: the biggest group price the order qualifies for, or the single price.
-      const taken = await client.query<{ unit: number; section_name: string }>(
+      const taken = await client.query<{ id: number; single: number; section_name: string }>(
         `UPDATE event_sections s SET seats_available = s.seats_available - $3
          FROM events e
          WHERE s.id = $2 AND s.event_id = $1 AND e.id = s.event_id AND e.starts_at > now() AND s.seats_available >= $3
-         RETURNING COALESCE(
-           (SELECT t.price_paise FROM section_price_tiers t WHERE t.section_id = s.id AND t.min_tickets <= $3 ORDER BY t.min_tickets DESC LIMIT 1),
-           s.price_paise) AS unit, s.name AS section_name`,
+         RETURNING s.id, s.price_paise AS single, s.name AS section_name`,
         [eventId, sectionId, tickets],
       );
       if (!taken.rowCount) {
@@ -73,11 +71,15 @@ export class BookingsRepo {
         if (row.started) return { kind: 'started' };
         return { kind: 'not_enough', seatsLeft: row.seats_available ?? 0 };
       }
-      const price = taken.rows[0]!.unit;
+      // The total is the cheapest mix of group prices and single tickets. price_paise keeps the single-ticket
+      // price at the time of booking; total_paise is what was charged.
+      const single = taken.rows[0]!.single;
+      const tiers = await client.query<{ tickets: number; total_paise: number }>('SELECT tickets, total_paise FROM section_price_tiers WHERE section_id = $1', [sectionId]);
+      const total = cheapestTotal(tickets, single, tiers.rows.map((t) => ({ tickets: t.tickets, totalPaise: t.total_paise })));
       const inserted = await client.query<BookingRow>(
         `INSERT INTO bookings (user_id, event_id, section_id, tickets, price_paise, total_paise)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        [userId, eventId, sectionId, tickets, price, price * tickets],
+        [userId, eventId, sectionId, tickets, single, total],
       );
       await client.query('COMMIT');
       return { kind: 'ok', booking: inserted.rows[0]!, sectionName: taken.rows[0]!.section_name };

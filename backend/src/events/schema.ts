@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cheapestTotal } from '../pricing.js';
 
 export const CATEGORIES = ['concert', 'conference', 'sports', 'theatre'] as const;
 
@@ -30,30 +31,34 @@ const venue = z.object({
 });
 
 const groupPrice = z.object({
-  minTickets: z.number({ error: 'Group size must be a whole number' }).int('Group size must be a whole number').min(2, 'A group is at least 2 tickets').max(50, 'Use a group size of 50 or fewer'),
-  pricePaise: whole('Price'),
+  tickets: z.number({ error: 'Group size must be a whole number' }).int('Group size must be a whole number').min(2, 'A group is at least 2 tickets').max(50, 'Use a group size of 50 or fewer'),
+  totalPaise: whole('Group price'),
 });
 
-type Tier = { minTickets: number; pricePaise: number };
+type Tier = { tickets: number; totalPaise: number };
 
-/** Group prices must make sense: each size once, never above the single price, never dearer than a smaller group. */
+/**
+ * A group price is the total for that many tickets. It must save money: no more than buying the
+ * same tickets one by one, and no more than the cheapest way to make them up from smaller groups
+ * (otherwise customers would never pick it). Each size can be listed once.
+ */
 function checkTiers(tiers: Tier[], singlePrice: number, ctx: z.RefinementCtx, path: (string | number)[]): void {
   const seen = new Set<number>();
   tiers.forEach((tier, i) => {
-    if (seen.has(tier.minTickets)) ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'minTickets'], message: 'Each group size can only be listed once' });
-    seen.add(tier.minTickets);
-    if (tier.pricePaise > singlePrice) {
-      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'pricePaise'], message: 'A group price cannot be higher than the single-ticket price' });
+    if (seen.has(tier.tickets)) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'tickets'], message: 'Each group size can only be listed once' });
+      return;
+    }
+    seen.add(tier.tickets);
+    if (tier.totalPaise > singlePrice * tier.tickets) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'totalPaise'], message: 'A group price cannot be more than buying those tickets one by one' });
+      return;
+    }
+    const smaller = tiers.filter((other) => other.tickets < tier.tickets);
+    if (tier.totalPaise > cheapestTotal(tier.tickets, singlePrice, smaller)) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', i, 'totalPaise'], message: 'These tickets cost less as smaller groups, so this group price would never be used' });
     }
   });
-  const bySize = tiers.map((tier, i) => ({ ...tier, i })).sort((a, b) => a.minTickets - b.minTickets);
-  for (let k = 1; k < bySize.length; k++) {
-    const smaller = bySize[k - 1]!;
-    const bigger = bySize[k]!;
-    if (bigger.minTickets !== smaller.minTickets && bigger.pricePaise > smaller.pricePaise) {
-      ctx.addIssue({ code: 'custom', path: [...path, 'groupPrices', bigger.i, 'pricePaise'], message: 'A bigger group should not pay more per ticket than a smaller one' });
-    }
-  }
 }
 
 const groupPrices = z.array(groupPrice).max(MAX_GROUP_PRICES, `Use at most ${MAX_GROUP_PRICES} group prices`).default([]);

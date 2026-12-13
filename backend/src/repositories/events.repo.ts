@@ -7,7 +7,7 @@ export interface SectionView {
   name: string;
   seatsAvailable: number;
   pricePaise: number;
-  groupPrices: { minTickets: number; pricePaise: number }[];
+  groupPrices: { tickets: number; totalPaise: number }[];
 }
 
 export interface EventRow {
@@ -38,7 +38,7 @@ const SELECT_EVENTS = `
          COALESCE((
            SELECT json_agg(json_build_object(
                     'id', s.id, 'name', s.name, 'seatsAvailable', s.seats_available, 'pricePaise', s.price_paise,
-                    'groupPrices', COALESCE((SELECT json_agg(json_build_object('minTickets', t.min_tickets, 'pricePaise', t.price_paise) ORDER BY t.min_tickets)
+                    'groupPrices', COALESCE((SELECT json_agg(json_build_object('tickets', t.tickets, 'totalPaise', t.total_paise) ORDER BY t.tickets)
                                              FROM section_price_tiers t WHERE t.section_id = s.id), '[]'::json)
                   ) ORDER BY s.position, s.id)
            FROM event_sections s WHERE s.event_id = e.id
@@ -80,7 +80,7 @@ export class EventsRepo {
           [eventId, s.name, position, s.seats, s.pricePaise],
         );
         for (const tier of s.groupPrices) {
-          await client.query('INSERT INTO section_price_tiers (section_id, min_tickets, price_paise) VALUES ($1, $2, $3)', [section.rows[0]!.id, tier.minTickets, tier.pricePaise]);
+          await client.query('INSERT INTO section_price_tiers (section_id, tickets, total_paise) VALUES ($1, $2, $3)', [section.rows[0]!.id, tier.tickets, tier.totalPaise]);
         }
       }
       await client.query('COMMIT');
@@ -174,7 +174,7 @@ export class EventsRepo {
         }
         await client.query('DELETE FROM section_price_tiers WHERE section_id = $1', [s.id]);
         for (const tier of s.groupPrices) {
-          await client.query('INSERT INTO section_price_tiers (section_id, min_tickets, price_paise) VALUES ($1, $2, $3)', [s.id, tier.minTickets, tier.pricePaise]);
+          await client.query('INSERT INTO section_price_tiers (section_id, tickets, total_paise) VALUES ($1, $2, $3)', [s.id, tier.tickets, tier.totalPaise]);
         }
       }
       await client.query('COMMIT');

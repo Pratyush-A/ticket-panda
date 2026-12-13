@@ -10,7 +10,7 @@ export interface PublicEvent {
   startsAt: string;
   venue: { name: string; addressLine1: string; addressLine2: string; addressLine3: string; city: string; state: string; pincode: string };
   thumbnailUrl: string | null;
-  /** The cheapest price per ticket anywhere in the event, including group prices. */
+  /** The cheapest price per ticket anywhere in the event, counting what a group price works out to for each ticket. */
   fromPaise: number;
   /** Seats left across all sections. */
   seatsAvailable: number;
@@ -18,7 +18,7 @@ export interface PublicEvent {
 }
 
 const cheapest = (sections: SectionView[]): number => {
-  const prices = sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => g.pricePaise)]);
+  const prices = sections.flatMap((s) => [s.pricePaise, ...s.groupPrices.map((g) => Math.ceil(g.totalPaise / g.tickets))]);
   return prices.length ? Math.min(...prices) : 0;
 };
 
