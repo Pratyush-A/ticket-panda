@@ -49,6 +49,8 @@ export interface NewSection {
 export interface NewEvent {
   name: string;
   category: string;
+  /** Movies only: the screen, 1 to 3. */
+  screen?: number;
   startsAt: string;
   venue: Venue;
   sections: NewSection[];
@@ -57,6 +59,7 @@ export interface NewEvent {
 export interface EventChanges {
   name?: string;
   category?: string;
+  screen?: number;
   startsAt?: string;
   venue?: Venue;
   sections?: { id: number; pricePaise: number; groupPrices: GroupPrice[] }[];

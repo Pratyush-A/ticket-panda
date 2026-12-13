@@ -70,6 +70,9 @@ const readAsDataUrl = (file: File) =>
  * seats, single price and group prices) and an optional picture; the event code is made by the server.
  * When editing, seats, section names and the code stay as they are; later seats go in with Add seats.
  */
+const MOVIE_LAYERS = ['Standard', 'Prime', 'Recliner'];
+const MOVIE_SEATS = 50;
+
 export function EventFormDialog({ event, onSaved, onClose }: Props) {
   const editing = Boolean(event);
   const nextKey = useRef(1);
@@ -78,6 +81,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
   const [v, setV] = useState({
     name: event?.name ?? '',
     category: event?.category ?? '',
+    screen: event?.screen != null ? String(event.screen) : '',
     startsAt: event ? toLocalInput(event.startsAt) : '',
     venueName: event?.venue.name ?? '',
     addressLine1: event?.venue.addressLine1 ?? '',
@@ -99,6 +103,16 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
         }))
       : [{ key: newKey(), name: '', seats: '', rupees: '', groups: [] }],
   );
+  const isMovie = v.category === 'movie';
+  const movieSections = (): SectionRow[] => MOVIE_LAYERS.map((name) => ({ key: newKey(), name, seats: String(MOVIE_SEATS), rupees: '', groups: [] }));
+  /** Picking Movie sets up the three fixed layers of 50 seats; leaving it goes back to one blank section. */
+  function chooseCategory(e: ChangeEvent<HTMLSelectElement>) {
+    const category = e.target.value;
+    setV({ ...v, category });
+    if (editing) return;
+    if (category === 'movie' && !isMovie) setSections(movieSections());
+    if (category !== 'movie' && isMovie) setSections([{ key: newKey(), name: '', seats: '', rupees: '', groups: [] }]);
+  }
   /** undefined: leave the saved picture alone; null: remove it; string: a new picture as a data address. */
   const [picture, setPicture] = useState<string | null | undefined>(undefined);
   const [pictureError, setPictureError] = useState('');
@@ -108,7 +122,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
 
   // Server messages that no box above shows, so a refusal never says "fix the highlighted fields" with nothing highlighted.
   const placed = (key: string) =>
-    /^(name|category|startsAt|thumbnail|sections)$/.test(key) ||
+    /^(name|category|screen|startsAt|thumbnail|sections)$/.test(key) ||
     /^venue\.(name|addressLine[123]|city|state|pincode)$/.test(key) ||
     /^sections\.\d+\.(name|seats|pricePaise|groupPrices|groupPrices\.\d+\.(tickets|totalPaise))$/.test(key);
   const unplaced = Object.entries(fields).filter(([key]) => !placed(key));
@@ -142,6 +156,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
     const common = {
       name: v.name,
       category: v.category,
+      ...(isMovie ? { screen: whole(v.screen) } : {}),
       // The local time becomes a standard timestamp.
       startsAt: v.startsAt ? new Date(v.startsAt).toISOString() : '',
       venue: {
@@ -186,12 +201,26 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
           <Select
             label="Category"
             value={v.category}
-            onChange={set('category')}
+            onChange={chooseCategory}
             error={fields.category}
-            options={[{ value: '', label: 'Choose a category' }, ...CATEGORIES.map((c) => ({ value: c, label: categoryLabel(c) }))]}
+            disabled={editing && event?.category === 'movie'}
+            options={[{ value: '', label: 'Choose a category' }, ...CATEGORIES.filter((c) => c !== 'movie' || !editing || event?.category === 'movie').map((c) => ({ value: c, label: categoryLabel(c) }))]}
           />
           <Field label="Starts at" type="datetime-local" value={v.startsAt} onChange={set('startsAt')} error={fields.startsAt} />
         </div>
+
+        {isMovie && (
+          <div className="space-y-2">
+            <Select
+              label="Screen"
+              value={v.screen}
+              onChange={set('screen')}
+              error={fields.screen}
+              options={[{ value: '', label: 'Choose a screen' }, ...[1, 2, 3].map((n) => ({ value: String(n), label: `Screen ${n}` }))]}
+            />
+            <p className="text-sm text-ink-2">Every screen has three layers of 50 seats, 150 in all. A customer books seats in one layer at a time.</p>
+          </div>
+        )}
 
         <fieldset className="space-y-3">
           <legend className="text-[15px] font-semibold">Venue</legend>
@@ -219,8 +248,9 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
           </p>
           {sections.map((s, i) => (
             <fieldset key={s.key} className="space-y-3 rounded-xl p-4 ring-1 ring-line">
-              <legend className="px-1 font-medium">{editing ? s.name : `Section ${i + 1}`}</legend>
-              {!editing && (
+              <legend className="px-1 font-medium">{editing || isMovie ? s.name : `Section ${i + 1}`}</legend>
+              {isMovie && !editing && <p className="text-sm text-ink-2">{MOVIE_SEATS} seats</p>}
+              {!editing && !isMovie && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Section name" value={s.name} onChange={(e) => patchSection(s.key, { name: e.target.value })} error={fields[`sections.${i}.name`]} />
                   <Field
@@ -278,7 +308,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
                 <Button variant="secondary" onClick={() => patchSection(s.key, { groups: [...s.groups, { key: newKey(), min: '', rupees: '' }] })}>
                   Add group price
                 </Button>
-                {!editing && sections.length > 1 && (
+                {!editing && !isMovie && sections.length > 1 && (
                   <Button variant="quiet" onClick={() => setSections((list) => list.filter((x) => x.key !== s.key))}>
                     Remove section
                   </Button>
@@ -287,7 +317,7 @@ export function EventFormDialog({ event, onSaved, onClose }: Props) {
             </fieldset>
           ))}
           {fields.sections && <p className="text-sm text-danger">{fields.sections}</p>}
-          {!editing && (
+          {!editing && !isMovie && (
             <Button variant="secondary" onClick={() => setSections((list) => [...list, { key: newKey(), name: '', seats: '', rupees: '', groups: [] }])}>
               Add section
             </Button>

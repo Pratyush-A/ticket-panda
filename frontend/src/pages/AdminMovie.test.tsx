@@ -1,0 +1,61 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { boss, makeEvent, mockFetch, renderApp } from '../test/utils';
+
+const me = { 'GET /api/auth/me': () => ({ body: { user: boss } }) };
+const list = (...events: ReturnType<typeof makeEvent>[]) => ({ 'GET /api/events/search': () => ({ body: { events } }) });
+
+async function openAddMovie() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Add event' }));
+  const dialog = screen.getByRole('dialog', { name: 'Add event' });
+  await userEvent.selectOptions(within(dialog).getByLabelText('Category'), 'Movie');
+  return dialog;
+}
+
+describe('adding a movie', () => {
+  it('shows a screen choice and the three fixed layers of 50 seats, with no add-section controls', async () => {
+    mockFetch({ ...me, ...list() });
+    renderApp('/admin', boss);
+    const dialog = await openAddMovie();
+    expect(within(dialog).getByLabelText('Screen')).toBeInTheDocument();
+    for (const name of ['Standard', 'Prime', 'Recliner']) {
+      const layer = within(dialog).getByRole('group', { name });
+      expect(layer).toHaveTextContent('50 seats');
+    }
+    expect(within(dialog).queryByRole('button', { name: 'Add section' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Remove section' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Section name')).not.toBeInTheDocument();
+  });
+
+  it('sends the screen and the three layers when saved', async () => {
+    let created: any;
+    mockFetch({
+      ...me,
+      ...list(),
+      'POST /api/events': (body) => ((created = body), { status: 201, body: { event: makeEvent({ id: 9, code: 'TP-00009-QQQ', name: 'Space Run', category: 'movie', screen: 3 }) } }),
+    });
+    renderApp('/admin', boss);
+    const dialog = await openAddMovie();
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Space Run');
+    await userEvent.type(within(dialog).getByLabelText('Starts at'), '2026-12-25T18:30');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Screen'), '3');
+    await userEvent.type(within(dialog).getByLabelText('Venue name'), 'PVR');
+    await userEvent.type(within(dialog).getByLabelText('Address line 1'), '4 Park Street');
+    await userEvent.type(within(dialog).getByLabelText('City'), 'Kolkata');
+    await userEvent.selectOptions(within(dialog).getByLabelText('State'), 'West Bengal');
+    await userEvent.type(within(dialog).getByLabelText('Pincode'), '700016');
+    const prices = ['250', '400', '550'];
+    for (const [i, name] of ['Standard', 'Prime', 'Recliner'].entries()) {
+      await userEvent.type(within(within(dialog).getByRole('group', { name })).getByLabelText('Price per ticket (₹)'), prices[i]!);
+    }
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add event' }));
+    expect(created.category).toBe('movie');
+    expect(created.screen).toBe(3);
+    expect(created.sections).toEqual([
+      { name: 'Standard', seats: 50, pricePaise: 25_000, groupPrices: [] },
+      { name: 'Prime', seats: 50, pricePaise: 40_000, groupPrices: [] },
+      { name: 'Recliner', seats: 50, pricePaise: 55_000, groupPrices: [] },
+    ]);
+  });
+});
