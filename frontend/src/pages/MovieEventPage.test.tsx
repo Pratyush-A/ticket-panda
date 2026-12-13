@@ -102,7 +102,7 @@ describe('movie trailer on the event page', () => {
     renderApp('/events/9', asha);
     await userEvent.click(await screen.findByRole('button', { name: 'Watch trailer' }));
     const player = screen.getByTitle(/trailer/i);
-    expect(player.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0');
+    expect(player.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&autoplay=1&playsinline=1');
   });
 
   it('shows no trailer button when the movie has none', async () => {

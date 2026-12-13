@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { bookTickets, getSeatMap, searchEvents, thumbnailSrc } from '../api/endpoints';
 import type { Booking, EventItem, SeatMap, Section } from '../api/types';
 import { SeatPicker } from '../components/SeatPicker';
-import { embedUrl, youtubeId } from '../lib/youtube';
+import { embedUrl, watchPage, youtubeId } from '../lib/youtube';
+import { ROWS_PER_LAYER } from '../lib/hall';
 import { Dialog } from '../ui/Dialog';
 import { TicketStepper } from '../components/TicketStepper';
 import { categoryLabel, formatPaise, formatReference, formatStart, seatsLabel } from '../lib/format';
@@ -77,6 +78,24 @@ export default function EventPage() {
 
   function toggleSeat(seat: string) {
     setSeats((list) => (list.includes(seat) ? list.filter((s) => s !== seat) : list.length < count ? [...list, seat] : list));
+  }
+  /**
+   * A seat picked in the 3D hall. A booking is one layer, so a seat in another layer moves the booking to that layer
+   * and starts the choice again from this seat. With one ticket, picking another seat swaps it.
+   */
+  function pickSeat(seat: string) {
+    const layer = Math.floor((seat.charCodeAt(0) - 65) / ROWS_PER_LAYER);
+    const target = seatMap?.layers[layer];
+    if (!target) return;
+    if (target.sectionId !== section?.id) {
+      const wanted = event?.sections.find((x) => x.id === target.sectionId);
+      if (!wanted || wanted.seatsAvailable <= 0) return;
+      setChosen(target.sectionId);
+      setSeats([seat]);
+      return;
+    }
+    if (seats.includes(seat) || seats.length < count) return toggleSeat(seat);
+    if (count === 1) setSeats([seat]);
   }
   function changeTickets(n: number) {
     setTickets(n);
@@ -165,6 +184,11 @@ export default function EventPage() {
         </dl>
 
         <div className="mt-6 rounded-2xl bg-card p-5 ring-1 ring-line sm:p-6">
+          {isMovie && !soldOut && !started && (
+            <Button variant="secondary" className="mb-4 w-full" onClick={() => setShow3d(true)} disabled={!seatMap}>
+              3D view
+            </Button>
+          )}
           <fieldset className="min-w-0">
             <legend className="sr-only">Ticket section</legend>
             <div role="radiogroup" aria-label="Ticket section" className="space-y-2">
@@ -208,12 +232,7 @@ export default function EventPage() {
           )}
           {needSeats && section && seatMap && (
             <div className="mt-5 border-t border-line pt-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <p className="text-[15px] font-medium">Screen {seatMap.screen}, {section.name}</p>
-                <Button variant="secondary" onClick={() => setShow3d(true)}>
-                  3D view
-                </Button>
-              </div>
+              <p className="mb-3 text-[15px] font-medium">Screen {seatMap.screen}, {section.name}</p>
               <SeatPicker layers={seatMap.layers} sectionId={section.id} taken={seatMap.taken} selected={seats} max={count} onToggle={toggleSeat} />
               <p className="mt-3 text-sm text-ink-2">
                 {seats.length === count ? `Seats ${seats.join(', ')}` : `Choose ${count} seat${count === 1 ? '' : 's'} (${seats.length} chosen)`}
@@ -248,13 +267,16 @@ export default function EventPage() {
       {showTrailer && trailerId && (
         <Dialog title={`${event.name}: trailer`} onClose={() => setShowTrailer(false)} wide>
           <div className="aspect-video overflow-hidden rounded-xl bg-raised ring-1 ring-line">
-            <iframe src={embedUrl(trailerId)} title={`${event.name} trailer`} className="h-full w-full" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+            <iframe src={embedUrl(trailerId, { autoplay: true })} title={`${event.name} trailer`} className="h-full w-full" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
           </div>
+          <p className="mt-3 text-sm text-ink-2">
+            Video not playing? <a className="underline" href={watchPage(trailerId)} target="_blank" rel="noreferrer">Watch it on YouTube</a>.
+          </p>
         </Dialog>
       )}
       {show3d && seatMap && section && (
         <Suspense fallback={null}>
-          <Hall3D layers={seatMap.layers} sectionId={section.id} taken={seatMap.taken} selected={seats} max={count} onToggle={toggleSeat} onClose={() => setShow3d(false)} title={`${event.name}, screen ${seatMap.screen}`} />
+          <Hall3D layers={seatMap.layers} taken={seatMap.taken} selected={seats} max={count} onToggle={pickSeat} trailerUrl={event.trailerUrl} onClose={() => setShow3d(false)} title={`${event.name}, screen ${seatMap.screen}`} />
         </Suspense>
       )}
     </article>
