@@ -30,6 +30,48 @@ describe('signing in and out', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toEqual({ purpose: 'login', phone: '98765 43210', code: '123456' });
   });
 
+  it('treats a login with a new number as a sign-up: the code is sent, a name is asked for and the account is made', async () => {
+    const fetchMock = mockFetch({
+      'POST /api/auth/otp/request': () => ({ status: 202, body: { sent: true, expiresInSeconds: 300, resendAfterSeconds: 30, newAccount: true } }),
+      'POST /api/auth/otp/verify': () => ({ status: 201, body: { token: 'new', user: asha } }),
+    });
+    renderApp('/login');
+    await userEvent.type(await screen.findByLabelText('Mobile number'), '90000 00000');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByText(/we sent a code to/i)).toBeInTheDocument();
+    expect(screen.getByText(/no account with this number yet/i)).toBeInTheDocument();
+    // The name box only appears for a new number, next to the code.
+    await userEvent.type(screen.getByLabelText('Your name'), 'Ravi Kumar');
+    await userEvent.type(screen.getByLabelText('6-digit code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Upcoming events' })).toBeInTheDocument();
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toEqual({ purpose: 'login', phone: '90000 00000', code: '123456', name: 'Ravi Kumar' });
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('new');
+  });
+
+  it('does not ask a returning customer for a name', async () => {
+    mockFetch({ 'POST /api/auth/otp/request': () => ({ status: 202, body: { sent: true, expiresInSeconds: 300, resendAfterSeconds: 30, newAccount: false } }) });
+    renderApp('/login');
+    await userEvent.type(await screen.findByLabelText('Mobile number'), '9876543210');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByLabelText('6-digit code');
+    expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+  });
+
+  it('shows the name problem next to the name box when it is missing', async () => {
+    mockFetch({
+      'POST /api/auth/otp/request': () => ({ status: 202, body: { sent: true, expiresInSeconds: 300, resendAfterSeconds: 30, newAccount: true } }),
+      'POST /api/auth/otp/verify': () => ({ status: 400, body: { error: 'Please fix the highlighted fields', fields: { name: 'Enter your name to create your account' } } }),
+    });
+    renderApp('/login');
+    await userEvent.type(await screen.findByLabelText('Mobile number'), '9000000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await userEvent.type(await screen.findByLabelText('6-digit code'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Enter your name to create your account')).toBeInTheDocument();
+  });
+
   it('only accepts digits in the code box, up to six', async () => {
     mockFetch({ 'POST /api/auth/otp/request': () => ok });
     renderApp('/login');
