@@ -3,6 +3,28 @@ export interface Config {
   databaseUrl: string;
   jwtSecret: string;
   bcryptRounds: number;
+  /** Websites allowed to call the API from a browser. */
+  corsOrigins: string[];
+  isProduction: boolean;
+}
+
+const MIN_SECRET_LENGTH = 32;
+const PLACEHOLDER_SECRET = /change[-_ ]?me|placeholder|your[-_ ]?secret|example|default/i;
+const SWITCH_ON = new Set(['1', 'true', 'yes', 'on']);
+
+/** Production must not run with settings that are only safe on a developer's laptop. */
+function assertProductionSafe(env: NodeJS.ProcessEnv, jwtSecret: string, corsOrigins: string[]): void {
+  if (jwtSecret.length < MIN_SECRET_LENGTH || PLACEHOLDER_SECRET.test(jwtSecret)) {
+    throw new Error(`JWT_SECRET must be a real random value of at least ${MIN_SECRET_LENGTH} characters in production`);
+  }
+  if (corsOrigins.length === 0 || corsOrigins.includes('*')) {
+    throw new Error('CORS_ORIGINS must list the frontend address(es) in production, and cannot be *');
+  }
+  for (const [key, value] of Object.entries(env)) {
+    if (key.startsWith('DEMO_') && SWITCH_ON.has((value ?? '').toLowerCase())) {
+      throw new Error(`${key} is a demo switch and must be off in production`);
+    }
+  }
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -10,5 +32,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const jwtSecret = env.JWT_SECRET;
   if (!databaseUrl) throw new Error('DATABASE_URL is required');
   if (!jwtSecret) throw new Error('JWT_SECRET is required');
-  return { databaseUrl, jwtSecret, bcryptRounds: Number(env.BCRYPT_ROUNDS ?? 10) };
+
+  const corsOrigins = (env.CORS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+  const isProduction = env.NODE_ENV === 'production';
+  if (isProduction) assertProductionSafe(env, jwtSecret, corsOrigins);
+
+  return { databaseUrl, jwtSecret, bcryptRounds: Number(env.BCRYPT_ROUNDS ?? 10), corsOrigins, isProduction };
 }

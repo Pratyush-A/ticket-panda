@@ -1,4 +1,7 @@
+import cors from 'cors';
 import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { HttpError } from './common/errors.js';
 import { errorHandler } from './common/error-handler.js';
 import type { Config } from './config/env.js';
 import type { Db } from './db/pool.js';
@@ -20,6 +23,10 @@ export interface AppDeps {
 /** Wires repositories, services and routes together. Separate from server.ts so tests need no open port. */
 export function createApp({ db, config }: AppDeps): Express {
   const app = express();
+  // helmet adds the standard security headers and removes x-powered-by.
+  app.use(helmet());
+  // Only the listed frontend origins may call the API from a browser.
+  app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
@@ -34,6 +41,7 @@ export function createApp({ db, config }: AppDeps): Express {
   app.use('/api/events', eventsRoutes(events, bookings, config.jwtSecret));
   app.use('/api/bookings', bookingsRoutes(bookings, config.jwtSecret));
 
+  app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
   app.use(errorHandler);
   return app;
 }
