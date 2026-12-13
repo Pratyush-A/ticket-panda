@@ -47,13 +47,35 @@ export async function adminToken(t: TestApp): Promise<string> {
 
 export const daysFromNow = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString();
 
-export const eventBody = (overrides: Record<string, unknown> = {}) => ({
-  code: 'ROCK-001',
-  name: 'Rock Night',
-  venue: 'City Arena',
-  category: 'concert',
-  startsAt: daysFromNow(10),
-  pricePaise: 50_000,
-  seatsAvailable: 100,
+export const venueBody = (overrides: Record<string, unknown> = {}) => ({
+  name: 'City Arena',
+  addressLine1: '12 MG Road',
+  addressLine2: 'Near Trinity Circle',
+  addressLine3: '',
+  city: 'Bengaluru',
+  state: 'Karnataka',
+  pincode: '560001',
   ...overrides,
 });
+
+export const sectionBody = (overrides: Record<string, unknown> = {}) => ({
+  name: 'General',
+  seats: 100,
+  pricePaise: 50_000,
+  groupPrices: [] as { minTickets: number; pricePaise: number }[],
+  ...overrides,
+});
+
+/** A valid new event. The code is never sent: the server makes it. Pass `venue` or `sections` to replace those parts. */
+export const eventBody = (overrides: Record<string, unknown> = {}) => ({
+  name: 'Rock Night',
+  category: 'concert',
+  startsAt: daysFromNow(10),
+  venue: venueBody(),
+  sections: [sectionBody()],
+  ...overrides,
+});
+
+/** A tiny but real 1x1 PNG, as a data URL, for thumbnail tests. */
+export const PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
