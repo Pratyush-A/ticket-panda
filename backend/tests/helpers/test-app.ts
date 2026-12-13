@@ -62,7 +62,7 @@ export const sectionBody = (overrides: Record<string, unknown> = {}) => ({
   name: 'General',
   seats: 100,
   pricePaise: 50_000,
-  groupPrices: [] as { minTickets: number; pricePaise: number }[],
+  groupPrices: [] as { tickets: number; totalPaise: number }[],
   ...overrides,
 });
 

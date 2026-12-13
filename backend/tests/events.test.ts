@@ -83,8 +83,8 @@ describe('events', () => {
       const res = await create(
         eventBody({
           sections: [
-            sectionBody({ name: 'Corner A', seats: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }] }),
-            sectionBody({ name: 'Corner B', seats: 60, pricePaise: 100_000, groupPrices: [{ minTickets: 3, pricePaise: 80_000 }, { minTickets: 6, pricePaise: 70_000 }] }),
+            sectionBody({ name: 'Corner A', seats: 40, pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }] }),
+            sectionBody({ name: 'Corner B', seats: 60, pricePaise: 100_000, groupPrices: [{ tickets: 3, totalPaise: 240_000 }, { tickets: 6, totalPaise: 420_000 }] }),
           ],
         }),
       );
@@ -99,8 +99,8 @@ describe('events', () => {
         thumbnailUrl: null,
       });
       expect(e.sections).toHaveLength(2);
-      expect(e.sections[0]).toMatchObject({ name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }] });
-      expect(e.sections[1].groupPrices).toEqual([{ minTickets: 3, pricePaise: 80_000 }, { minTickets: 6, pricePaise: 70_000 }]);
+      expect(e.sections[0]).toMatchObject({ name: 'Corner A', seatsAvailable: 40, pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }] });
+      expect(e.sections[1].groupPrices).toEqual([{ tickets: 3, totalPaise: 240_000 }, { tickets: 6, totalPaise: 420_000 }]);
       expect(e.sections[0].id).toEqual(expect.any(Number));
     });
 
@@ -129,11 +129,11 @@ describe('events', () => {
       ['a fractional price', { sections: [sectionBody({ pricePaise: 10.5 })] }, 'sections.0.pricePaise'],
       ['negative seats', { sections: [sectionBody({ seats: -5 })] }, 'sections.0.seats'],
       ['fractional seats', { sections: [sectionBody({ seats: 2.5 })] }, 'sections.0.seats'],
-      ['a group price for a group of one', { sections: [sectionBody({ groupPrices: [{ minTickets: 1, pricePaise: 100 }] })] }, 'sections.0.groupPrices.0.minTickets'],
-      ['a group price higher than the single ticket', { sections: [sectionBody({ groupPrices: [{ minTickets: 3, pricePaise: 60_000 }] })] }, 'sections.0.groupPrices.0.pricePaise'],
-      ['the same group size listed twice', { sections: [sectionBody({ groupPrices: [{ minTickets: 3, pricePaise: 40_000 }, { minTickets: 3, pricePaise: 30_000 }] })] }, 'sections.0.groupPrices.1.minTickets'],
-      ['a bigger group paying more per ticket than a smaller one', { sections: [sectionBody({ groupPrices: [{ minTickets: 3, pricePaise: 30_000 }, { minTickets: 5, pricePaise: 40_000 }] })] }, 'sections.0.groupPrices.1.pricePaise'],
-      ['more than five group prices in one section', { sections: [sectionBody({ groupPrices: [2, 3, 4, 5, 6, 7].map((n) => ({ minTickets: n, pricePaise: 40_000 - n })) })] }, 'sections.0.groupPrices'],
+      ['a group price for a group of one', { sections: [sectionBody({ groupPrices: [{ tickets: 1, totalPaise: 100 }] })] }, 'sections.0.groupPrices.0.tickets'],
+      ['a group price dearer than buying the tickets one by one', { sections: [sectionBody({ groupPrices: [{ tickets: 3, totalPaise: 160_000 }] })] }, 'sections.0.groupPrices.0.totalPaise'],
+      ['the same group size listed twice', { sections: [sectionBody({ groupPrices: [{ tickets: 3, totalPaise: 120_000 }, { tickets: 3, totalPaise: 100_000 }] })] }, 'sections.0.groupPrices.1.tickets'],
+      ['a group dearer than two smaller groups that make up the same tickets', { sections: [sectionBody({ pricePaise: 30_000, groupPrices: [{ tickets: 2, totalPaise: 57_000 }, { tickets: 4, totalPaise: 115_000 }] })] }, 'sections.0.groupPrices.1.totalPaise'],
+      ['more than five group prices in one section', { sections: [sectionBody({ groupPrices: [2, 3, 4, 5, 6, 7].map((n) => ({ tickets: n, totalPaise: n * 40_000 })) })] }, 'sections.0.groupPrices'],
     ])('rejects %s, naming the field', async (_label, override, field) => {
       const res = await create(eventBody(override));
       expect(res.status).toBe(400);
@@ -251,9 +251,9 @@ describe('events', () => {
       const res = await request(t.app)
         .put(`/api/events/${event.id}`)
         .set(bearer(admin))
-        .send({ sections: [{ id: sectionId, pricePaise: 60_000, groupPrices: [{ minTickets: 4, pricePaise: 45_000 }] }] });
+        .send({ sections: [{ id: sectionId, pricePaise: 60_000, groupPrices: [{ tickets: 4, totalPaise: 180_000 }] }] });
       expect(res.status).toBe(200);
-      expect(res.body.event.sections[0]).toMatchObject({ id: sectionId, seatsAvailable: 40, pricePaise: 60_000, groupPrices: [{ minTickets: 4, pricePaise: 45_000 }] });
+      expect(res.body.event.sections[0]).toMatchObject({ id: sectionId, seatsAvailable: 40, pricePaise: 60_000, groupPrices: [{ tickets: 4, totalPaise: 180_000 }] });
     });
 
     it('refuses to change a section that belongs to another event', async () => {

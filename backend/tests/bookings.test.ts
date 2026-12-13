@@ -108,34 +108,46 @@ describe('bookings', () => {
     });
 
     describe('group prices', () => {
+      // A group price is the total for exactly that many tickets.
       const corners = () =>
         createEvent({
           sections: [
-            sectionBody({ name: 'Corner A', pricePaise: 150_000, groupPrices: [{ minTickets: 3, pricePaise: 120_000 }, { minTickets: 6, pricePaise: 100_000 }] }),
-            sectionBody({ name: 'Corner B', pricePaise: 100_000, groupPrices: [{ minTickets: 3, pricePaise: 80_000 }] }),
+            sectionBody({ name: 'Corner A', pricePaise: 150_000, groupPrices: [{ tickets: 3, totalPaise: 330_000 }, { tickets: 6, totalPaise: 600_000 }] }),
+            sectionBody({ name: 'Corner B', pricePaise: 100_000, groupPrices: [{ tickets: 3, totalPaise: 240_000 }] }),
           ],
         });
 
       it.each([
         [1, 150_000],
-        [2, 150_000],
-        [3, 120_000],
-        [5, 120_000],
-        [6, 100_000],
-        [9, 100_000],
-      ])('charges Corner A for %i tickets at %i paise each', async (tickets, each) => {
+        [2, 300_000],
+        [3, 330_000],
+        [4, 480_000],
+        [5, 630_000],
+        [6, 600_000],
+        [7, 750_000],
+        [9, 930_000],
+      ])('charges Corner A for %i tickets a total of %i paise', async (tickets, total) => {
         const e = await corners();
         const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets });
         expect(res.status).toBe(201);
-        expect(res.body.booking).toMatchObject({ tickets, pricePaise: each, totalPaise: each * tickets });
+        expect(res.body.booking).toMatchObject({ tickets, pricePaise: 150_000, totalPaise: total });
       });
 
       it('prices each corner on its own terms for the same group size', async () => {
         const e = await corners();
         const a = await book(e.id, { sectionId: e.sections[0]!.id, tickets: 3 });
         const b = await book(e.id, { sectionId: e.sections[1]!.id, tickets: 3 });
-        expect(a.body.booking.totalPaise).toBe(360_000);
+        expect(a.body.booking.totalPaise).toBe(330_000);
         expect(b.body.booking.totalPaise).toBe(240_000);
+      });
+
+      it('charges the cheapest way to split a big booking into groups and single tickets', async () => {
+        // 1 ticket 300, 2 for 570, 3 for 850, 4 for 1,150 (in rupees). Ten tickets: 3 + 3 + 2 + 2.
+        const e = await createEvent({
+          sections: [sectionBody({ pricePaise: 30_000, groupPrices: [{ tickets: 2, totalPaise: 57_000 }, { tickets: 3, totalPaise: 85_000 }, { tickets: 4, totalPaise: 114_000 }] })],
+        });
+        const res = await book(e.id, { sectionId: e.sections[0]!.id, tickets: 10 });
+        expect(res.body.booking.totalPaise).toBe(284_000);
       });
 
       it('charges a section with no group prices the single-ticket price for any group size', async () => {
@@ -150,7 +162,7 @@ describe('bookings', () => {
         const { body } = await book(e.id, { sectionId, tickets: 3 });
         await request(t.app).put(`/api/events/${e.id}`).set(bearer(admin)).send({ sections: [{ id: sectionId, pricePaise: 900_000, groupPrices: [] }] });
         const mine = await request(t.app).get('/api/bookings/me').set(bearer(asha));
-        expect(mine.body.bookings[0]).toMatchObject({ id: body.booking.id, pricePaise: 120_000, totalPaise: 360_000 });
+        expect(mine.body.bookings[0]).toMatchObject({ id: body.booking.id, totalPaise: 330_000 });
       });
     });
 
